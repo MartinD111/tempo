@@ -1,220 +1,192 @@
 package si.sekcijsko.sekcijsko_merjenje.core
 
-import android.Manifest
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
+import android.annotation.SuppressLint
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import android.location.Location
-import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
-import com.google.android.gms.location.FusedLocationProviderClient
+import android.os.SystemClock
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import io.flutter.plugin.common.EventChannel
-import si.sekcijsko.sekcijsko_merjenje.MainActivity
 import si.sekcijsko.sekcijsko_merjenje.R
 
-/**
- * In-process dispatcher carrying 1 Hz navigation GPS fixes from [TempoLocationService]
- * directly into Flutter's `si.sekcijsko.app/location_stream` EventChannel.
- */
-object NativeLocationDispatcher {
-    private val mainHandler = Handler(Looper.getMainLooper())
+/** All state transitions and sensor callbacks are serialized on the main looper. */
+internal object Capture {
+    val queue = SessionQueue()
+    var sink: EventChannel.EventSink? = null
+    var running = false
+    var health = "idle"
+    var wake: String? = null
+    var wakeMs: Long? = null
+    var latencyMs: Long? = null
+    var wakeClock = 0L
+    var startReply: ((Boolean) -> Unit)? = null
+    val active get() = queue.sessionId.isNotEmpty()
 
-    @Volatile
-    var eventSink: EventChannel.EventSink? = null
+    fun started() {
+        running = true
+        health = "listening"
+        startReply?.invoke(true)
+        startReply = null
+    }
 
-    @Volatile
-    var isRunning: Boolean = false
-
-    fun emitLocation(location: Location) {
-        val payload = mapOf(
-            "latitude" to location.latitude,
-            "longitude" to location.longitude,
-            "speedMps" to if (location.hasSpeed()) location.speed.toDouble() else 0.0,
-            "headingDeg" to if (location.hasBearing()) location.bearing.toDouble() else -1.0,
-            "accuracyMeters" to location.accuracy.toDouble(),
-            "timestampMs" to location.time,
-            "provider" to (location.provider ?: "fused"),
-        )
-        mainHandler.post {
-            eventSink?.success(payload)
-        }
+    fun finish(reason: String) {
+        health = reason
+        if (!active) return
+        val event = queue.append(mapOf("kind" to "stopped", "receivedMs" to System.currentTimeMillis(),
+            "reason" to reason))
+        running = false
+        queue.end()
+        startReply?.invoke(false)
+        startReply = null
+        sink?.success(event)
     }
 }
 
-/**
- * Native Android ForegroundService (`foregroundServiceType="location"`) powering
- * TEMPO Phase 1 Manual Mode. Works reliably in the background with "While using the app"
- * permission alone (no ACCESS_BACKGROUND_LOCATION required).
- */
 class TempoLocationService : Service() {
     companion object {
-        const val ACTION_START = "si.sekcijsko.action.START_DRIVE"
-        const val ACTION_STOP = "si.sekcijsko.action.STOP_DRIVE"
-        const val ACTION_UPDATE_NOTIFICATION = "si.sekcijsko.action.UPDATE_NOTIFICATION"
-        const val EXTRA_TITLE = "extra_title"
-        const val EXTRA_BODY = "extra_body"
+        const val STOP = "si.sekcijsko.action.STOP_DRIVE"
+        private const val START = "si.sekcijsko.action.START_DRIVE"
+        private const val MAX_DRIVE_MS = 6 * 60 * 60 * 1000L
+        private const val MAX_WAKE_MS = 60_000L
 
-        private const val CHANNEL_ID = "tempo_active_drive_channel"
-        private const val NOTIFICATION_ID = 4101
-
-        fun start(context: Context) {
-            val intent = Intent(context, TempoLocationService::class.java).apply {
-                action = ACTION_START
+        fun start(context: Context, wake: String? = null, reply: ((Boolean) -> Unit)? = null) {
+            val validating = wake != null
+            if (Capture.active || !context.canLocate() || !context.hasPlayServices() ||
+                (validating && !Automatic.allowed(context))) {
+                reply?.invoke(false)
+                return
             }
-            ContextCompat.startForegroundService(context, intent)
+            if (validating) {
+                Capture.wake = wake
+                Capture.wakeMs = System.currentTimeMillis()
+                Capture.wakeClock = SystemClock.elapsedRealtime()
+                Capture.latencyMs = null
+            }
+            Capture.queue.begin(validating)
+            Capture.startReply = reply
+            Capture.health = "starting"
+            try {
+                context.startForegroundService(Intent(context, TempoLocationService::class.java)
+                    .setAction(START).putExtra("session", Capture.queue.sessionId))
+            } catch (error: RuntimeException) {
+                // Includes ForegroundServiceStartNotAllowedException and SecurityException.
+                Capture.finish(error.javaClass.simpleName)
+                if (validating) fallback(context)
+            }
         }
 
-        fun stop(context: Context) {
-            if (!NativeLocationDispatcher.isRunning) return
-            val intent = Intent(context, TempoLocationService::class.java).apply {
-                action = ACTION_STOP
-            }
-            context.startService(intent)
+        private fun fallback(context: Context) {
+            DriveNotifications.alert(context, "fallback", context.getString(R.string.manual_fallback))
         }
 
-        fun updateNotification(context: Context, title: String, body: String) {
-            if (!NativeLocationDispatcher.isRunning) return
-            val intent = Intent(context, TempoLocationService::class.java).apply {
-                action = ACTION_UPDATE_NOTIFICATION
-                putExtra(EXTRA_TITLE, title)
-                putExtra(EXTRA_BODY, body)
-            }
-            context.startService(intent)
+        fun stop(context: Context, reason: String = "stopped") {
+            if (!Capture.active) return
+            Capture.finish(reason)
+            context.stopService(Intent(context, TempoLocationService::class.java))
         }
     }
 
-    private lateinit var fusedClient: FusedLocationProviderClient
-    private var locationCallback: LocationCallback? = null
-
-    override fun onCreate() {
-        super.onCreate()
-        fusedClient = LocationServices.getFusedLocationProviderClient(this)
-        ensureNotificationChannel()
-    }
+    private val handler = Handler(Looper.getMainLooper())
+    private var session = ""
+    private var callback: LocationCallback? = null
+    private val client by lazy { LocationServices.getFusedLocationProviderClient(this) }
+    private fun ownsSession() = session.isNotEmpty() && Capture.queue.sessionId == session
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_STOP -> {
-                stopTracking()
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
-                return START_NOT_STICKY
-            }
-            ACTION_UPDATE_NOTIFICATION -> {
-                val title = intent.getStringExtra(EXTRA_TITLE) ?: "TEMPO · Vožnja aktivna"
-                val body = intent.getStringExtra(EXTRA_BODY) ?: "Spremljam odseke sekcijskega merjenja"
-                val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                mgr.notify(NOTIFICATION_ID, buildNotification(title, body))
-                return START_STICKY
-            }
-            else -> {
-                val notification = buildNotification(
-                    title = "TEMPO · Vožnja aktivna",
-                    body = "Ročni način · GPS deluje 100 % na napravi",
-                )
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    startForeground(
-                        NOTIFICATION_ID,
-                        notification,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
-                    )
-                } else {
-                    startForeground(NOTIFICATION_ID, notification)
-                }
-                startTracking()
-                return START_STICKY
-            }
-        }
-    }
-
-    private fun startTracking() {
-        if (NativeLocationDispatcher.isRunning) return
-        val fineGranted = ContextCompat.checkSelfPermission(
-            this,
-            Manifest.permission.ACCESS_FINE_LOCATION,
-        ) == PackageManager.PERMISSION_GRANTED
-        if (!fineGranted) {
+        if (intent?.action == STOP) {
+            Capture.finish("stopped")
             stopSelf()
-            return
+        } else if (intent?.action != START || intent.getStringExtra("session") != Capture.queue.sessionId) {
+            stopSelf(startId)
+        } else {
+            session = Capture.queue.sessionId
+            val automatic = Capture.queue.validating
+            try {
+                startForeground(4101, DriveNotifications.active(this, automatic), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+                if (!canLocate() || (automatic && !Automatic.allowed(this))) {
+                    fail("accessLost")
+                } else {
+                    subscribe(automatic)
+                }
+            } catch (error: RuntimeException) {
+                fail(error.javaClass.simpleName)
+            }
         }
+        return START_NOT_STICKY
+    }
 
-        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000L)
-            .setMinUpdateIntervalMillis(500L)
-            .setWaitForAccurateLocation(false)
+    private fun fail(reason: String) {
+        if (!ownsSession()) return
+        if (Capture.queue.validating) fallback(this)
+        stop(this, reason)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun subscribe(automatic: Boolean) {
+        val duration = if (automatic) MAX_WAKE_MS else MAX_DRIVE_MS
+        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000)
+            .setMinUpdateIntervalMillis(500)
+            .setMaxUpdateAgeMillis(0)
+            .setDurationMillis(duration)
             .build()
-
-        val callback = object : LocationCallback() {
+        val listener = object : LocationCallback() {
             override fun onLocationResult(result: LocationResult) {
-                for (loc in result.locations) {
-                    NativeLocationDispatcher.emitLocation(loc)
+                if (!ownsSession()) return
+                if (!canLocate() || (automatic && !Automatic.allowed(this@TempoLocationService))) {
+                    fail("accessLost")
+                    return
+                }
+                for (location in result.locations) {
+                    val measured = location.elapsedRealtimeNanos / 1_000_000L
+                    val age = SystemClock.elapsedRealtime() - measured
+                    if (automatic && Capture.latencyMs == null && measured >= Capture.wakeClock &&
+                        age in 0..5000L && location.hasAccuracy() && location.accuracy in 0.1f..20f) {
+                        Capture.latencyMs = SystemClock.elapsedRealtime() - Capture.wakeClock
+                    }
+                    val event = Capture.queue.append(mapOf(
+                        "kind" to "fix", "latitude" to location.latitude, "longitude" to location.longitude,
+                        "speedMps" to if (location.hasSpeed()) location.speed.toDouble() else -1.0,
+                        "headingDeg" to if (location.hasBearing()) location.bearing.toDouble() else -1.0,
+                        "accuracyMeters" to if (location.hasAccuracy()) location.accuracy.toDouble() else -1.0,
+                        "timestampMs" to location.time, "monotonicMs" to measured,
+                        "receivedMs" to System.currentTimeMillis(), "provider" to (location.provider ?: "fused"),
+                    ))
+                    Capture.sink?.success(event)
                 }
             }
         }
-        locationCallback = callback
-        fusedClient.requestLocationUpdates(request, callback, Looper.getMainLooper())
-        NativeLocationDispatcher.isRunning = true
-    }
-
-    private fun stopTracking() {
-        locationCallback?.let { fusedClient.removeLocationUpdates(it) }
-        locationCallback = null
-        NativeLocationDispatcher.isRunning = false
-    }
-
-    private fun ensureNotificationChannel() {
-        val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val existing = mgr.getNotificationChannel(CHANNEL_ID)
-        if (existing != null) return
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            "TEMPO Aktivna vožnja",
-            NotificationManager.IMPORTANCE_LOW,
-        ).apply {
-            description = "Stalno obvestilo med ročnim spremljanjem sekcijskega merjenja hitrosti."
-            setShowBadge(false)
-        }
-        mgr.createNotificationChannel(channel)
-    }
-
-    private fun buildNotification(title: String, body: String): Notification {
-        val launchIntent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            this,
-            0,
-            launchIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
-            .setContentIntent(pendingIntent)
-            .build()
+        callback = listener
+        client.requestLocationUpdates(request, listener, mainLooper)
+            .addOnSuccessListener { if (ownsSession()) Capture.started() }
+            .addOnFailureListener { fail(it.javaClass.simpleName) }
+        handler.postDelayed({ if (!Capture.running) fail("startTimeout") }, 10000)
+        handler.postDelayed({ if (ownsSession()) stop(this, "expired") }, duration)
     }
 
     override fun onDestroy() {
-        stopTracking()
+        handler.removeCallbacksAndMessages(null)
+        try {
+            callback?.let { client.removeLocationUpdates(it) }
+        } catch (_: SecurityException) {
+            Capture.health = "accessLost"
+        }
+        callback = null
+        if (ownsSession()) Capture.finish("serviceEnded")
+        stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (ownsSession()) stop(this, "taskRemoved")
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

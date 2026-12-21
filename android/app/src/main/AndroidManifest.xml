@@ -1,7 +1,4 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Phase 1 (Manual Mode): Fine location + Foreground Service (location) ONLY.
-         No ACCESS_BACKGROUND_LOCATION and no REQUEST_IGNORE_BATTERY_OPTIMIZATIONS.
-         100% offline: no INTERNET permission required. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -9,7 +6,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
-        android:label="TEMPO"
+        android:label="Tempo"
+        android:allowBackup="false"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
@@ -30,30 +28,10 @@
             </intent-filter>
         </activity>
 
-        <!-- Native Foreground Service keeping GPS alive during Manual Mode driving -->
         <service
             android:name=".core.TempoLocationService"
             android:exported="false"
             android:foregroundServiceType="location" />
-
-        <!-- Android Auto descriptor & Jetpack Car App Library API level -->
-        <meta-data
-            android:name="com.google.android.gms.car.application"
-            android:resource="@xml/automotive_app_desc" />
-        <meta-data
-            android:name="androidx.car.app.minCarApiLevel"
-            android:value="1" />
-
-        <!-- Android Auto CarAppService -->
-        <service
-            android:name=".car.SekcijskoCarAppService"
-            android:exported="true"
-            android:label="TEMPO">
-            <intent-filter>
-                <action android:name="androidx.car.app.CarAppService" />
-                <category android:name="androidx.car.app.category.POI" />
-            </intent-filter>
-        </service>
 
         <meta-data
             android:name="flutterEmbedding"
@@ -61,9 +39,6 @@
     </application>
 
     <queries>
-        <intent>
-            <action android:name="android.intent.action.PROCESS_TEXT" />
-            <data android:mimeType="text/plain" />
-        </intent>
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
     </queries>
 </manifest>

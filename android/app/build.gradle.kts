@@ -24,6 +24,11 @@ android {
         versionName = flutter.versionName
     }
 
+    sourceSets {
+        getByName("release").java.srcDir("src/manual/kotlin")
+        maybeCreate("profile").java.srcDir("src/manual/kotlin")
+    }
+
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName("debug")
@@ -38,8 +43,7 @@ kotlin {
 }
 
 dependencies {
-    // Android Auto Jetpack Car App Library
-    implementation("androidx.car.app:app:1.4.0")
+    testImplementation("junit:junit:4.13.2")
     // Native FusedLocationProviderClient for reliable ForegroundService GPS telemetry
     implementation("com.google.android.gms:play-services-location:21.3.0")
 }

@@ -1,0 +1,8 @@
+<resources>
+    <string name="trip_channel">Active drive</string>
+    <string name="warning_channel">Driving alerts</string>
+    <string name="manual_status">Manual drive · Location diagnostics</string>
+    <string name="wake_status">Experiment · Checking movement</string>
+    <string name="manual_fallback">Automatic check unavailable. Start a drive manually when parked.</string>
+    <string name="stop_drive">Stop drive</string>
+</resources>
