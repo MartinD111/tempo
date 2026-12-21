@@ -45,3 +45,13 @@ app.*.map.json
 /android/app/release
 
 /android/.kotlin/
+
+._*
+.AppleDouble
+.env
+.env.*
+*.jks
+*.keystore
+key.properties
+GoogleService-Info.plist
+google-services.json

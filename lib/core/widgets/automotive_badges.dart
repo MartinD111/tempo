@@ -59,7 +59,9 @@ class SpeedLimitSign extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: 'Omejitev $limitKmh km/h',
+      label: Localizations.localeOf(context).languageCode == 'sl'
+          ? 'Omejitev $limitKmh km/h'
+          : 'Limit $limitKmh km/h',
       child: Container(
         width: diameter,
         height: diameter,

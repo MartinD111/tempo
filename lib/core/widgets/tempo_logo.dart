@@ -28,8 +28,9 @@ class TempoLogo extends StatelessWidget {
     final isDark = glass.isDark;
     final radius = borderRadius ?? (size * 0.24);
     final disableMotion = MediaQuery.disableAnimationsOf(context);
-    final duration =
-        disableMotion ? Duration.zero : const Duration(milliseconds: 340);
+    final duration = disableMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 340);
 
     final Widget logoTile = AnimatedContainer(
       duration: duration,
@@ -50,14 +51,16 @@ class TempoLogo extends StatelessWidget {
         boxShadow: showGlow
             ? <BoxShadow>[
                 BoxShadow(
-                  color: const Color(0xFF28B862)
-                      .withValues(alpha: isDark ? 0.24 : 0.16),
+                  color: const Color(
+                    0xFF28B862,
+                  ).withValues(alpha: isDark ? 0.24 : 0.16),
                   blurRadius: size * 0.36,
                   offset: Offset(-size * 0.08, -size * 0.04),
                 ),
                 BoxShadow(
-                  color: const Color(0xFF0A84FF)
-                      .withValues(alpha: isDark ? 0.24 : 0.16),
+                  color: const Color(
+                    0xFF0A84FF,
+                  ).withValues(alpha: isDark ? 0.24 : 0.16),
                   blurRadius: size * 0.36,
                   offset: Offset(size * 0.08, size * 0.04),
                 ),
@@ -72,32 +75,30 @@ class TempoLogo extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: AnimatedCrossFade(
         duration: duration,
-        crossFadeState:
-            isDark ? CrossFadeState.showFirst : CrossFadeState.showSecond,
-        layoutBuilder: (
-          Widget topChild,
-          Key topChildKey,
-          Widget bottomChild,
-          Key bottomChildKey,
-        ) {
-          return Stack(
-            fit: StackFit.expand,
-            children: <Widget>[
-              Positioned.fill(key: bottomChildKey, child: bottomChild),
-              Positioned.fill(key: topChildKey, child: topChild),
-            ],
-          );
-        },
+        crossFadeState: isDark
+            ? CrossFadeState.showFirst
+            : CrossFadeState.showSecond,
+        layoutBuilder:
+            (
+              Widget topChild,
+              Key topChildKey,
+              Widget bottomChild,
+              Key bottomChildKey,
+            ) {
+              return Stack(
+                fit: StackFit.expand,
+                children: <Widget>[
+                  Positioned.fill(key: bottomChildKey, child: bottomChild),
+                  Positioned.fill(key: topChildKey, child: topChild),
+                ],
+              );
+            },
         firstChild: _buildImage(darkAsset, glass),
         secondChild: _buildImage(lightAsset, glass),
       ),
     );
 
-    return Semantics(
-      image: true,
-      label: 'Logotip TEMPO',
-      child: logoTile,
-    );
+    return Semantics(image: true, label: 'Tempo', child: logoTile);
   }
 
   Widget _buildImage(String assetPath, GlassThemeTokens glass) {

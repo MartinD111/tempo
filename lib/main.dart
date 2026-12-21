@@ -1,46 +1,102 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'dart:async';
 
-import 'core/providers/app_providers.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'core/theme/app_theme.dart';
-import 'features/shell/app_shell.dart';
+import 'features/drive/drive_screen.dart';
+import 'tracking/session.dart';
+import 'tracking/tracking_port.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  runApp(
-    const ProviderScope(
-      child: SekcijskoMerjenjeApp(),
-    ),
-  );
+  runApp(TempoApp(port: DevicePort()));
 }
 
-class SekcijskoMerjenjeApp extends ConsumerWidget {
-  const SekcijskoMerjenjeApp({super.key});
+class TempoApp extends StatefulWidget {
+  const TempoApp({super.key, required this.port, this.locale});
+  final TrackingPort port;
+  final Locale? locale;
+  @override
+  State<TempoApp> createState() => _TempoAppState();
+}
+
+class _TempoAppState extends State<TempoApp> with WidgetsBindingObserver {
+  late final Session session = Session(widget.port);
+  bool dark = true;
+  late bool sl =
+      (widget.locale ?? WidgetsBinding.instance.platformDispatcher.locale)
+          .languageCode ==
+      'sl';
+  SharedPreferences? prefs;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_init());
+  }
+
+  Future<void> _init() async {
+    await session.init();
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.reload();
+      if (!mounted) return;
+      setState(() {
+        prefs = p;
+        dark = p.getBool('pref_dark_mode') ?? true;
+        session.sl = sl = p.getBool('tempoSl') ?? sl;
+        session.alerts = p.getBool('tempoAlerts') ?? false;
+      });
+    } on Exception {
+      if (mounted) setState(() => session.issue = Issue.unavailable);
+    }
+  }
+
+  Future<void> save({bool? night, bool? slovene}) async {
+    setState(() {
+      dark = night ?? dark;
+      session.sl = sl = slovene ?? sl;
+    });
+    try {
+      final p = prefs ?? await SharedPreferences.getInstance();
+      final saved = await Future.wait([
+        p.setBool('pref_dark_mode', dark),
+        p.setBool('tempoSl', sl),
+        p.setBool('tempoAlerts', session.alerts),
+      ]);
+      if (saved.contains(false)) throw const FormatException('settings');
+    } on Exception {
+      if (mounted) setState(() => session.issue = Issue.unavailable);
+    }
+  }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final isDark = ref.watch(isDarkModeProvider);
-
-    SystemChrome.setSystemUIOverlayStyle(
-      SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        systemNavigationBarColor: Colors.transparent,
-        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
-        statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
-        systemNavigationBarIconBrightness:
-            isDark ? Brightness.light : Brightness.dark,
-      ),
-    );
-
-    return MaterialApp(
-      title: 'TEMPO',
-      debugShowCheckedModeBanner: false,
-      theme: buildAppTheme(isDark: false),
-      darkTheme: buildAppTheme(isDark: true),
-      themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
-      home: const AppShell(),
-    );
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    session.visible = state == AppLifecycleState.resumed;
+    session.hidden =
+        state == AppLifecycleState.paused || state == AppLifecycleState.hidden;
+    if (state == AppLifecycleState.resumed) unawaited(session.refresh());
   }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    session.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'Tempo',
+    debugShowCheckedModeBanner: false,
+    theme: buildAppTheme(isDark: false),
+    darkTheme: buildAppTheme(isDark: true),
+    themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    supportedLocales: const [Locale('sl'), Locale('en')],
+    locale: Locale(sl ? 'sl' : 'en'),
+    home: DriveScreen(session: session, save: save),
+  );
 }
