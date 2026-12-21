@@ -1,0 +1,2 @@
+"NSLocationWhenInUseUsageDescription" = "Tempo uporablja natančno lokacijo za prikaz hitrosti in preizkus zaznave odsekov med vožnjo, tudi ob zaklenjenem zaslonu. Pot ostane na napravi.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "Tempo uporablja lokacijo v ozadju za preizkus samodejnega zaznavanja vožnje ob zaprti aplikaciji in preverjanje natančnosti GPS po odhodu z mesta postanka.";

@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -7,16 +8,17 @@ import UIKit
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    let launched = super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    UNUserNotificationCenter.current().delegate = TempoAlerts.shared
+    // Restore opted-in system monitors before any scene or Flutter view exists.
+    TempoNativeEngine.shared.restore()
+    return launched
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
-
-    // Attach Apple CarPlay bridge & native CoreLocation/Audio engine.
     let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "TempoNativePlugins")
     if let messenger = registrar?.messenger() {
-      CarPlayBridge.shared.attach(binaryMessenger: messenger)
       TempoNativeEngine.shared.attach(binaryMessenger: messenger)
     }
   }

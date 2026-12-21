@@ -1,0 +1,68 @@
+import CoreLocation
+import Foundation
+
+/// A volatile per-session buffer. Ending a drive removes every coordinate.
+struct TempoCapture {
+  typealias Event = [String: Any]
+  private(set) var sessionId = ""
+  private var source = ""
+  private var sequence = 0
+  private var queue: [Event] = []
+
+  static func permission(_ status: CLAuthorizationStatus, _ accuracy: CLAccuracyAuthorization)
+    -> String
+  {
+    switch status {
+    case .authorizedWhenInUse, .authorizedAlways:
+      return accuracy == .fullAccuracy ? "granted" : "approximate"
+    case .restricted: return "restricted"
+    case .denied: return "deniedForever"
+    case .notDetermined: return "denied"
+    @unknown default: return "restricted"
+    }
+  }
+
+  mutating func begin(source: String) {
+    self = TempoCapture()
+    sessionId = UUID().uuidString
+    self.source = source
+  }
+
+  private mutating func append(_ payload: Event) -> Event {
+    sequence += 1
+    var event = payload
+    event["version"] = 1
+    event["sequence"] = sequence
+    event["source"] = source
+    event["sessionId"] = sessionId
+    if queue.count == 32 { queue.removeFirst() }
+    queue.append(event)
+    return event
+  }
+
+  mutating func record(
+    location: CLLocation, now: Date = Date(),
+    uptime: TimeInterval = ProcessInfo.processInfo.systemUptime
+  ) -> Event {
+    // Core Location exposes UTC only. Project sample age onto uptime at delivery.
+    let age = now.timeIntervalSince(location.timestamp)
+    return append([
+      "kind": "fix", "provider": "corelocation",
+      "latitude": location.coordinate.latitude, "longitude": location.coordinate.longitude,
+      "speedMps": location.speed, "headingDeg": location.course,
+      "accuracyMeters": location.horizontalAccuracy,
+      "timestampMs": Int64(location.timestamp.timeIntervalSince1970 * 1000),
+      "receivedMs": Int64(now.timeIntervalSince1970 * 1000),
+      "monotonicMs": Int64((uptime - age) * 1000),
+    ])
+  }
+
+  mutating func end() -> Event {
+    queue.removeAll()
+    return append(["kind": "stopped", "receivedMs": Int64(Date().timeIntervalSince1970 * 1000)])
+  }
+
+  func after(_ number: Int) -> [Event] {
+    queue.filter { ($0["sequence"] as? Int ?? 0) > number }
+  }
+}

@@ -1,326 +1,377 @@
-import AVFoundation
 import CoreLocation
 import Flutter
-import Foundation
 import UIKit
-import UserNotifications
 
-/// Native iOS Phase 1 telemetry & audio engine:
-/// - Continuous background GPS via `CLLocationManager` (`.automotiveNavigation`,
-///   `pausesLocationUpdatesAutomatically = false`, blue status pill) requiring ONLY
-///   "When In Use" permission during active Manual Mode driving.
-/// - Synthesized sound notification chimes with `.duckOthers` so Spotify/music dips
-///   briefly without interrupting Google Maps and works cleanly over Apple CarPlay.
-/// - Time Sensitive local notifications (`interruptionLevel = .timeSensitive`) to break
-///   through iOS Driving Focus when needed.
-final class TempoNativeEngine: NSObject, CLLocationManagerDelegate, FlutterStreamHandler, AVAudioPlayerDelegate {
+@MainActor
+final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
+  @MainActor FlutterStreamHandler
+{
   static let shared = TempoNativeEngine()
-
-  private static let methodChannelName = "si.sekcijsko.app/native_engine"
-  private static let eventChannelName = "si.sekcijsko.app/location_stream"
-
-  private let locationManager = CLLocationManager()
-  private var audioPlayer: AVAudioPlayer?
-  private var methodChannel: FlutterMethodChannel?
+  private enum Mode { case idle, manual, validating }
+  private let location = CLLocationManager()
+  private let alerts = TempoAlerts.shared
+  private var mode = Mode.idle
+  private var capture = TempoCapture()
   private var eventChannel: FlutterEventChannel?
-  private var eventSink: FlutterEventSink?
-  private var pendingPermissionResult: FlutterResult?
-  private var isTracking = false
+  private var methodChannel: FlutterMethodChannel?
+  private var sink: FlutterEventSink?
+  private var pendingPermission: FlutterResult?
+  private var pendingBackground: FlutterResult?
+  private var upgradeTimeout: DispatchWorkItem?
+  private var expiry: DispatchWorkItem?
+  private var startTime = Date.distantPast
+  private var startedUptime = 0.0
+  private var wake = ""
+  private var wakeToFixMs: Int?
+  private var failure = ""
+  private var hadListener = false
+  private var stationarySince: Date?
+  private var servicesEnabled = true
+  private var permission: String {
+    servicesEnabled
+      ? TempoCapture.permission(location.authorizationStatus, location.accuracyAuthorization)
+      : "serviceDisabled"
+  }
+  private var visible: Bool {
+    UIApplication.shared.connectedScenes.contains { $0.activationState == .foregroundActive }
+  }
+  private var canPrompt: Bool {
+    visible && mode == .idle && pendingPermission == nil && pendingBackground == nil
+  }
+  private var supported = false
+  private var optedIn = false
+  private var automatic = false
+  #if DEBUG
+    private let experiment = TempoWake()
+    private let setting = "tempo.automatic"
+  #endif
 
   private override init() {
     super.init()
-    locationManager.delegate = self
-    locationManager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
-    locationManager.distanceFilter = kCLDistanceFilterNone
-    locationManager.activityType = .automotiveNavigation
-    locationManager.pausesLocationUpdatesAutomatically = false
-    locationManager.showsBackgroundLocationIndicator = true
+    location.delegate = self
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(finishVisibleRequests), name: UIScene.didActivateNotification,
+      object: nil)
+    #if DEBUG
+      supported =
+        CLLocationManager.significantLocationChangeMonitoringAvailable()
+        && CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self)
+      experiment.onWake = { [weak self] reason in self?.validate(reason) }
+      experiment.onFailure = { [weak self] in self?.disableAutomatic() }
+      NotificationCenter.default.addObserver(
+        self, selector: #selector(restore),
+        name: UIApplication.protectedDataDidBecomeAvailableNotification,
+        object: nil)
+    #endif
+  }
+
+  @objc func restore() {
+    #if DEBUG
+      guard UIApplication.shared.isProtectedDataAvailable,
+        UserDefaults.standard.bool(forKey: setting), !optedIn
+      else { return }
+      optedIn = true
+      if eligible { arm() } else { disableAutomatic() }
+    #endif
   }
 
   func attach(binaryMessenger: FlutterBinaryMessenger) {
-    let mChannel = FlutterMethodChannel(
-      name: TempoNativeEngine.methodChannelName,
-      binaryMessenger: binaryMessenger
-    )
-    mChannel.setMethodCallHandler { [weak self] call, result in
-      self?.handleMethodCall(call, result: result)
-    }
-    self.methodChannel = mChannel
-
-    let eChannel = FlutterEventChannel(
-      name: TempoNativeEngine.eventChannelName,
-      binaryMessenger: binaryMessenger
-    )
-    eChannel.setStreamHandler(self)
-    self.eventChannel = eChannel
+    let calls = FlutterMethodChannel(
+      name: "si.sekcijsko.app/native_engine", binaryMessenger: binaryMessenger)
+    calls.setMethodCallHandler { [weak self] call, result in self?.handle(call, result) }
+    methodChannel = calls
+    let events = FlutterEventChannel(
+      name: "si.sekcijsko.app/location_stream", binaryMessenger: binaryMessenger)
+    events.setStreamHandler(self)
+    eventChannel = events
   }
 
-  private func handleMethodCall(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+  private func handle(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
     switch call.method {
-    case "checkPermission":
-      result(currentPermissionState())
-
-    case "requestPermission":
-      let status = currentPermissionState()
-      if status == "granted" || status == "serviceDisabled" || status == "deniedForever" {
-        result(status)
-      } else {
-        pendingPermissionResult = result
-        // Phase 1 Manual Mode: request ONLY When-In-Use authorization.
-        locationManager.requestWhenInUseAuthorization()
-        // Request Time Sensitive notification permission asynchronously for Driving Focus alerts.
-        UNUserNotificationCenter.current().requestAuthorization(
-          options: [.alert, .sound]
-        ) { _, _ in }
+    case "checkPermission", "requestPermission", "snapshot", "startManualDrive":
+      // This synchronous Core Location query can block the main thread.
+      let method = call.method
+      DispatchQueue.global(qos: .userInitiated).async {
+        let enabled = CLLocationManager.locationServicesEnabled()
+        DispatchQueue.main.async {
+          self.servicesEnabled = enabled
+          self.reconcile()
+          self.handleLocation(method, result)
+        }
       }
-
-    case "startManualDrive":
-      guard currentPermissionState() == "granted" else {
+    case "requestBackground":
+      requestBackground(result)
+    case "requestNotifications":
+      if canPrompt { alerts.request(result) } else { result(false) }
+    case "setAutomaticMonitoring":
+      guard let enable = call.arguments as? Bool else {
         result(false)
         return
       }
-      locationManager.allowsBackgroundLocationUpdates = true
-      locationManager.pausesLocationUpdatesAutomatically = false
-      locationManager.showsBackgroundLocationIndicator = true
-      locationManager.startUpdatingLocation()
-      isTracking = true
-      result(true)
-
-    case "stopManualDrive":
-      locationManager.stopUpdatingLocation()
-      locationManager.allowsBackgroundLocationUpdates = false
-      isTracking = false
-      result(true)
-
-    case "isManualDriveRunning":
-      result(isTracking)
-
-    case "speakAlert":
-      let args = call.arguments as? [String: Any]
-      let text = args?["text"] as? String ?? ""
-      let kind = args?["kind"] as? String ?? "enter"
-      let alsoNotify = args?["timeSensitive"] as? Bool ?? false
-      let ok = playChimeWithDucking(kind: kind)
-      if alsoNotify && !text.isEmpty {
-        postTimeSensitiveNotification(body: text, includeSound: !ok)
-      }
-      result(ok)
-
-    case "openAppSettings", "openBatterySettings":
-      if let url = URL(string: UIApplication.openSettingsURLString) {
-        DispatchQueue.main.async {
-          UIApplication.shared.open(url, options: [:], completionHandler: nil)
+      #if DEBUG
+        if !enable {
+          disableAutomatic()
+          result(true)
+          return
         }
-      }
+        guard canPrompt, eligible else {
+          result(false)
+          return
+        }
+        optedIn = true
+        UserDefaults.standard.set(true, forKey: setting)
+        arm()
+        result(automatic)
+      #else
+        result(!enable)
+      #endif
+    case "stopManualDrive":
+      if mode == .manual { stop() }
       result(true)
-
+    case "isManualDriveRunning":
+      result(mode == .manual)
+    case "recover":
+      result(capture.after(call.arguments as? Int ?? 0))
+    case "notify":
+      alerts.post(call.arguments as? [String: Any], result: result)
+    case "testSpeech":
+      guard canPrompt else {
+        result(false)
+        return
+      }
+      alerts.testSpeech(call.arguments as? String, result: result)
+    case "openAppSettings":
+      guard canPrompt, let url = URL(string: UIApplication.openSettingsURLString) else {
+        result(false)
+        return
+      }
+      UIApplication.shared.open(url) { result($0) }
     default:
       result(FlutterMethodNotImplemented)
     }
   }
 
-  private func currentPermissionState() -> String {
-    guard CLLocationManager.locationServicesEnabled() else {
-      return "serviceDisabled"
-    }
-    switch locationManager.authorizationStatus {
-    case .authorizedWhenInUse, .authorizedAlways:
-      return "granted"
-    case .denied, .restricted:
-      return "deniedForever"
-    case .notDetermined:
-      return "denied"
-    @unknown default:
-      return "denied"
+  private func handleLocation(_ method: String, _ result: @escaping FlutterResult) {
+    switch method {
+    case "snapshot":
+      alerts.settings { settings in
+        var state: [String: Any] = settings
+        state["permission"] = self.permission
+        state["running"] = self.mode == .manual
+        state["validating"] = self.mode == .validating
+        state["automatic"] = self.automatic
+        state["optedIn"] = self.optedIn
+        state["supported"] = self.supported
+        state["motion"] = false
+        state["background"] = self.location.authorizationStatus == .authorizedAlways
+        state["sessionId"] = self.capture.sessionId
+        state["wake"] = self.wake
+        state["wakeToFixMs"] = self.wakeToFixMs
+        state["listenerAtFirstFix"] = self.hadListener
+        state["failure"] = self.failure
+        state["backgroundRefresh"] = UIApplication.shared.backgroundRefreshStatus == .available
+        #if DEBUG
+          state["stationRegistered"] = self.experiment.registered
+          if let reason = self.experiment.failure { state["failure"] = reason }
+        #endif
+        result(state)
+      }
+    case "requestPermission":
+      guard canPrompt, permission == "denied" else {
+        result(permission)
+        return
+      }
+      pendingPermission = result
+      location.requestWhenInUseAuthorization()
+    case "startManualDrive":
+      guard visible, permission == "granted" else {
+        result(false)
+        return
+      }
+      if mode == .validating { stop() }
+      if mode == .idle { begin(.manual, reason: "manual") }
+      result(mode == .manual)
+    default: result(permission)
     }
   }
 
-  // MARK: - CLLocationManagerDelegate
+  private func requestBackground(_ result: @escaping FlutterResult) {
+    #if DEBUG
+      guard canPrompt, supported, permission == "granted" else {
+        result(false)
+        return
+      }
+      if location.authorizationStatus == .authorizedAlways {
+        result(true)
+        return
+      }
+      pendingBackground = result
+      location.requestAlwaysAuthorization()
+      // Allow Once or refusing an upgrade may not produce an authorization callback.
+      let timeout = DispatchWorkItem { [weak self] in self?.finishUpgrade() }
+      upgradeTimeout = timeout
+      DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: timeout)
+    #else
+      result(false)
+    #endif
+  }
+
+  private func finishUpgrade() {
+    upgradeTimeout?.cancel()
+    upgradeTimeout = nil
+    let callback = pendingBackground
+    pendingBackground = nil
+    callback?(location.authorizationStatus == .authorizedAlways && permission == "granted")
+  }
 
   func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-    guard let pending = pendingPermissionResult else { return }
-    let status = manager.authorizationStatus
-    if status != .notDetermined {
-      pendingPermissionResult = nil
-      pending(currentPermissionState())
+    reconcile()
+    finishVisibleRequests()
+  }
+
+  // A system sheet can report its choice before the Flutter scene is active.
+  // Resume the explicit user action in the foreground without requesting again.
+  @objc private func finishVisibleRequests() {
+    guard visible, location.authorizationStatus != .notDetermined else { return }
+    let callback = pendingPermission
+    pendingPermission = nil
+    callback?(permission)
+    if location.authorizationStatus != .authorizedWhenInUse { finishUpgrade() }
+  }
+
+  private func reconcile() {
+    #if DEBUG
+      if optedIn && !eligible { disableAutomatic() }
+    #endif
+    if permission != "granted" { stop() }
+  }
+
+  #if DEBUG
+    private var eligible: Bool {
+      supported && permission == "granted" && location.authorizationStatus == .authorizedAlways
+        && UIApplication.shared.backgroundRefreshStatus == .available
     }
+
+    private func arm() {
+      guard !automatic else { return }
+      experiment.enable()
+      automatic = true
+      location.startMonitoringSignificantLocationChanges()
+    }
+
+    private func disableAutomatic() {
+      guard optedIn || automatic else { return }
+      optedIn = false
+      automatic = false
+      UserDefaults.standard.set(false, forKey: setting)
+      location.stopMonitoringSignificantLocationChanges()
+      experiment.disable()
+      if mode == .validating { stop() }
+    }
+
+    private func validate(_ reason: String) {
+      guard automatic, mode == .idle, eligible else { return }
+      begin(.validating, reason: reason)
+    }
+  #endif
+
+  private func begin(_ requested: Mode, reason: String) {
+    alerts.cancelSpeech()
+    mode = requested
+    wake = reason
+    failure = ""
+    hadListener = false
+    wakeToFixMs = nil
+    startTime = Date()
+    startedUptime = ProcessInfo.processInfo.systemUptime
+    stationarySince = nil
+    capture.begin(source: reason)
+    location.activityType = .automotiveNavigation
+    location.desiredAccuracy = kCLLocationAccuracyBestForNavigation
+    location.pausesLocationUpdatesAutomatically = false
+    location.showsBackgroundLocationIndicator = true
+    location.allowsBackgroundLocationUpdates = true
+    location.startUpdatingLocation()
+    let item = DispatchWorkItem { [weak self] in self?.stop() }
+    expiry = item
+    DispatchQueue.main.asyncAfter(
+      deadline: .now() + (requested == .manual ? 6 * 3600 : 45), execute: item)
+  }
+
+  private func stop() {
+    guard mode != .idle else { return }
+    expiry?.cancel()
+    expiry = nil
+    mode = .idle
+    location.stopUpdatingLocation()
+    location.pausesLocationUpdatesAutomatically = true
+    location.allowsBackgroundLocationUpdates = false
+    location.desiredAccuracy = kCLLocationAccuracyHundredMeters
+    // Drop trailing standard updates. Leave the low-power service registered
+    // throughout, so stopping cannot generate a new initial fix and wake loop.
+    startTime = Date()
+    let stopped = capture.end()
+    sink?(stopped)
   }
 
   func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-    guard let sink = eventSink else { return }
-    for loc in locations {
-      let payload: [String: Any] = [
-        "latitude": loc.coordinate.latitude,
-        "longitude": loc.coordinate.longitude,
-        "speedMps": max(0.0, loc.speed),
-        "headingDeg": loc.course >= 0 ? loc.course : -1.0,
-        "accuracyMeters": loc.horizontalAccuracy,
-        "timestampMs": Int64(loc.timestamp.timeIntervalSince1970 * 1000.0),
-        "provider": "corelocation",
-      ]
-      DispatchQueue.main.async {
-        sink(payload)
+    reconcile()
+    #if DEBUG
+      if mode == .idle, let last = locations.last, last.timestamp > startTime,
+        (-120...0).contains(last.timestamp.timeIntervalSinceNow)
+      {
+        validate("significantChange")
+        return
       }
+    #endif
+    guard mode != .idle else { return }
+    for fix in locations where fix.timestamp >= startTime {
+      let now = Date()
+      if fix.horizontalAccuracy > 0, fix.horizontalAccuracy <= 12, (0...70).contains(fix.speed),
+        (0...3).contains(now.timeIntervalSince(fix.timestamp))
+      {
+        if wakeToFixMs == nil {
+          wakeToFixMs = Int((ProcessInfo.processInfo.systemUptime - startedUptime) * 1000)
+          hadListener = sink != nil
+        }
+        #if DEBUG
+          if automatic, (0...1).contains(fix.speed) {
+            if let since = stationarySince {
+              if fix.timestamp.timeIntervalSince(since) >= 10 { experiment.anchor(fix.coordinate) }
+            } else {
+              stationarySince = fix.timestamp
+            }
+          } else {
+            stationarySince = nil
+          }
+        #endif
+      } else {
+        stationarySince = nil
+      }
+      let payload = capture.record(location: fix, now: now)
+      sink?(payload)
     }
   }
 
   func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-    // Keep session alive during tunnel signal dropouts without crashing.
+    failure = "coreLocation.\((error as NSError).code)"
+    if (error as? CLError)?.code == .denied {
+      #if DEBUG
+        disableAutomatic()
+      #endif
+      stop()
+    }
   }
 
-  // MARK: - FlutterStreamHandler
-
-  func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
-    self.eventSink = events
+  func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink)
+    -> FlutterError?
+  {
+    sink = events
     return nil
   }
 
   func onCancel(withArguments arguments: Any?) -> FlutterError? {
-    self.eventSink = nil
+    sink = nil
     return nil
-  }
-
-  // MARK: - Audio Ducking & Time Sensitive Alerts
-
-  private func playChimeWithDucking(kind: String) -> Bool {
-    let steps: [(freq: Double, durationMs: Int)]
-    switch kind {
-    case "warning":
-      steps = [
-        (783.99, 100), // G5
-        (0.0, 55),
-        (659.25, 100), // E5
-        (0.0, 55),
-        (783.99, 150), // G5
-      ]
-    case "exit":
-      steps = [
-        (659.25, 105), // E5
-        (0.0, 35),
-        (783.99, 230), // G5
-      ]
-    default:
-      steps = [
-        (523.25, 110), // C5
-        (0.0, 35),
-        (659.25, 220), // E5
-      ]
-    }
-
-    let wavData = buildChimeWav(steps: steps)
-    do {
-      let session = AVAudioSession.sharedInstance()
-      try session.setCategory(
-        .playback,
-        mode: .default,
-        options: [.duckOthers, .mixWithOthers]
-      )
-      try session.setActive(true)
-
-      audioPlayer?.stop()
-      let player = try AVAudioPlayer(data: wavData)
-      player.delegate = self
-      player.prepareToPlay()
-      audioPlayer = player
-      return player.play()
-    } catch {
-      return false
-    }
-  }
-
-  private func buildChimeWav(steps: [(freq: Double, durationMs: Int)]) -> Data {
-    let sampleRate = 44100
-    let tailSilence = (sampleRate * 30) / 1000
-    let totalSamples = steps.reduce(0) { $0 + (sampleRate * $1.durationMs) / 1000 } + tailSilence
-    var samples = [Int16](repeating: 0, count: totalSamples)
-    var offset = 0
-    let amplitude = 0.45 * Double(Int16.max)
-
-    for step in steps {
-      let count = (sampleRate * step.durationMs) / 1000
-      if step.freq <= 0.0 || count <= 0 {
-        offset += count
-        continue
-      }
-      let attackSamples = max(1, min(count / 4, (sampleRate * 12) / 1000))
-      let releaseSamples = max(1, min(count / 2, (sampleRate * 45) / 1000))
-
-      for i in 0..<count {
-        let t = Double(i) / Double(sampleRate)
-        let env: Double
-        if i < attackSamples {
-          env = Double(i) / Double(attackSamples)
-        } else if i >= count - releaseSamples {
-          env = Double(count - i) / Double(releaseSamples)
-        } else {
-          env = 1.0
-        }
-        let wave = 0.85 * sin(2.0 * Double.pi * step.freq * t)
-          + 0.15 * sin(2.0 * Double.pi * step.freq * 2.0 * t)
-        samples[offset + i] = Int16(max(Double(Int16.min), min(Double(Int16.max), wave * env * amplitude)))
-      }
-      offset += count
-    }
-
-    let dataSize = UInt32(samples.count * 2)
-    let fileSize = UInt32(36) + dataSize
-    var data = Data()
-    data.reserveCapacity(Int(44 + dataSize))
-
-    func appendASCII(_ s: String) {
-      data.append(contentsOf: s.utf8)
-    }
-    func appendLE32(_ v: UInt32) {
-      var le = v.littleEndian
-      withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
-    }
-    func appendLE16(_ v: UInt16) {
-      var le = v.littleEndian
-      withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
-    }
-
-    appendASCII("RIFF")
-    appendLE32(fileSize)
-    appendASCII("WAVE")
-    appendASCII("fmt ")
-    appendLE32(16)
-    appendLE16(1) // PCM
-    appendLE16(1) // Mono
-    appendLE32(UInt32(sampleRate))
-    appendLE32(UInt32(sampleRate * 2))
-    appendLE16(2)
-    appendLE16(16)
-    appendASCII("data")
-    appendLE32(dataSize)
-    samples.withUnsafeBufferPointer { ptr in
-      data.append(UnsafeBufferPointer(
-        start: UnsafeRawPointer(ptr.baseAddress!).assumingMemoryBound(to: UInt8.self),
-        count: Int(dataSize)
-      ))
-    }
-    return data
-  }
-
-  func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-    if audioPlayer === player {
-      audioPlayer = nil
-    }
-    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-  }
-
-  private func postTimeSensitiveNotification(body: String, includeSound: Bool) {
-    let content = UNMutableNotificationContent()
-    content.title = "TEMPO"
-    content.body = body
-    content.sound = includeSound ? .default : nil
-    if #available(iOS 15.0, *) {
-      content.interruptionLevel = .timeSensitive
-    }
-    let req = UNNotificationRequest(
-      identifier: "tempo_alert_\(UUID().uuidString)",
-      content: content,
-      trigger: nil
-    )
-    UNUserNotificationCenter.current().add(req, withCompletionHandler: nil)
   }
 }
