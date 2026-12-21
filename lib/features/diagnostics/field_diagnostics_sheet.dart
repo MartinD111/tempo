@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_theme.dart';
@@ -626,7 +627,7 @@ class _DemoDriveTab extends ConsumerWidget {
               Row(
                 children: <Widget>[
                   Icon(
-                    Icons.directions_car_filled_rounded,
+                    LucideIcons.car,
                     size: 15,
                     color: glass.sub,
                   ),

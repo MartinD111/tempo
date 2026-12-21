@@ -45,15 +45,15 @@ class DriveCarScreen(carContext: CarContext) : Screen(carContext), DefaultLifecy
 
         if (t.phase == "active" || t.phase == "completed") {
             val speedHeadline = if (t.phase == "completed") {
-                "Končno povprečje: ${t.averageSpeedKmh} km/h (omejitev ${t.speedLimitKmh} km/h)"
+                "${t.averageSpeedKmh} km/h končno povprečje (omejitev ${t.speedLimitKmh})"
             } else {
-                "Povprečje: ${t.averageSpeedKmh} km/h · Omejitev ${t.speedLimitKmh} km/h"
+                "${t.averageSpeedKmh} km/h povprečje · Omejitev ${t.speedLimitKmh} km/h"
             }
 
             val currentLine = if (t.inTunnel) {
-                "Tunel · čakam GPS (merjenje časa teče)"
+                "Predor · ura teče naprej"
             } else {
-                "Trenutna hitrost: ${t.currentSpeedKmh} km/h"
+                "Trenutna GPS: ${t.currentSpeedKmh} km/h"
             }
 
             paneBuilder.addRow(
@@ -72,7 +72,7 @@ class DriveCarScreen(carContext: CarContext) : Screen(carContext), DefaultLifecy
         } else {
             paneBuilder.addRow(
                 Row.Builder()
-                    .setTitle("Trenutna hitrost: ${t.currentSpeedKmh} km/h")
+                    .setTitle("${t.currentSpeedKmh} km/h · GPS")
                     .addText(t.gpsLabel)
                     .build()
             )

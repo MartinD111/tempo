@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 
-/// Automotive 270° circular speedometer & average-speed progress arc
-/// faithfully replicating `@design_reference.html` (`260×260`, `r=112`, `stroke=14`).
+/// Native iOS precision 270° circular speedometer & average-speed progress arc
+/// (`240×240`, thin `11px` round-cap stroke, strict tabular SF-style digits).
 class SpeedometerRing extends StatelessWidget {
   const SpeedometerRing({
     super.key,
@@ -13,42 +13,47 @@ class SpeedometerRing extends StatelessWidget {
     required this.displaySpeedKmh,
     required this.isActive,
     required this.status,
+    this.manualDriveActive = true,
   });
 
   final double ringFraction;
   final double displaySpeedKmh;
   final bool isActive;
   final SpeedStatus status;
+  final bool manualDriveActive;
 
   @override
   Widget build(BuildContext context) {
     final glass = context.glass;
     final semantic = glass.semantic(status);
+    final arcTargetColor = isActive
+        ? semantic.base
+        : (manualDriveActive ? glass.blue : glass.track);
     final heroColor = isActive ? semantic.text : glass.text;
     final disableMotion = MediaQuery.disableAnimationsOf(context);
     final animDuration =
-        disableMotion ? Duration.zero : const Duration(milliseconds: 700);
+        disableMotion ? Duration.zero : const Duration(milliseconds: 520);
 
     return SizedBox(
-      width: 260,
-      height: 260,
+      width: 240,
+      height: 240,
       child: Stack(
         alignment: Alignment.center,
         children: <Widget>[
           TweenAnimationBuilder<double>(
             duration: animDuration,
-            curve: Curves.easeOutCubic,
-            tween: Tween<double>(end: ringFraction.clamp(0.002, 1.0)),
+            curve: const Cubic(0.32, 0.72, 0.0, 1.0),
+            tween: Tween<double>(end: ringFraction.clamp(0.012, 1.0)),
             builder: (BuildContext context, double animatedFrac, Widget? _) {
               return TweenAnimationBuilder<Color?>(
                 duration: animDuration,
                 curve: Curves.easeOutCubic,
-                tween: ColorTween(end: semantic.base),
+                tween: ColorTween(end: arcTargetColor),
                 builder: (BuildContext context, Color? arcColor, Widget? _) {
                   return TweenAnimationBuilder<double>(
                     duration: disableMotion
                         ? Duration.zero
-                        : const Duration(milliseconds: 500),
+                        : const Duration(milliseconds: 420),
                     tween: Tween<double>(end: isActive ? 1.0 : 0.0),
                     builder: (
                       BuildContext context,
@@ -56,11 +61,11 @@ class SpeedometerRing extends StatelessWidget {
                       Widget? _,
                     ) {
                       return CustomPaint(
-                        size: const Size.square(260),
+                        size: const Size.square(240),
                         painter: _SpeedometerRingPainter(
                           fraction: animatedFrac,
                           trackColor: glass.track,
-                          arcColor: arcColor ?? semantic.base,
+                          arcColor: arcColor ?? arcTargetColor,
                           tickColor: glass.text,
                           tickOpacity: tickOpacity,
                         ),
@@ -75,10 +80,10 @@ class SpeedometerRing extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Text(
-                isActive ? 'POVPREČNA HITROST' : 'TRENUTNA HITROST',
+                isActive ? 'POVPREČNA HITROST' : 'GPS HITROST',
                 style: AppTypography.heroLabel(glass.sub),
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 4),
               TweenAnimationBuilder<double>(
                 duration: animDuration,
                 curve: Curves.easeOutCubic,
@@ -98,11 +103,11 @@ class SpeedometerRing extends StatelessWidget {
                   );
                 },
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 4),
               Text(
                 'km/h',
                 style: TextStyle(
-                  fontSize: 15,
+                  fontSize: 14,
                   fontWeight: FontWeight.w600,
                   color: glass.sub,
                 ),
@@ -130,8 +135,8 @@ class _SpeedometerRingPainter extends CustomPainter {
   final Color tickColor;
   final double tickOpacity;
 
-  static const double _radius = 112.0;
-  static const double _strokeWidth = 14.0;
+  static const double _radius = 104.0;
+  static const double _strokeWidth = 11.0;
   static const double _startAngleRad = 135.0 * math.pi / 180.0;
   static const double _sweepTotalRad = 270.0 * math.pi / 180.0;
 
@@ -163,7 +168,6 @@ class _SpeedometerRingPainter extends CustomPainter {
     );
 
     if (tickOpacity > 0.01) {
-      // Exact speed-limit marker dot at 1 / 1.3 along the 270° sweep.
       const limitAngleRad = _startAngleRad + (1.0 / 1.3) * _sweepTotalRad;
       final tx = center.dx + _radius * math.cos(limitAngleRad);
       final ty = center.dy + _radius * math.sin(limitAngleRad);
@@ -172,7 +176,7 @@ class _SpeedometerRingPainter extends CustomPainter {
         ..color = tickColor.withValues(alpha: tickOpacity)
         ..style = PaintingStyle.fill;
 
-      canvas.drawCircle(Offset(tx, ty), 5.0, dotPaint);
+      canvas.drawCircle(Offset(tx, ty), 4.5, dotPaint);
     }
   }
 

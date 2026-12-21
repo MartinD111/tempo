@@ -1,5 +1,7 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_theme.dart';
@@ -9,8 +11,8 @@ import '../diagnostics/field_diagnostics_sheet.dart';
 import '../drive/state/drive_controller.dart';
 import '../onboarding/location_disclosure_screen.dart';
 
-/// Focused modal sheet explaining the +3–7 % discrepancy between car dashboard
-/// speedometers and real GPS speed (prevents "ne dela" user confusion).
+/// Native iOS modal sheet explaining the +3–7 % discrepancy between car
+/// dashboard speedometers and real GPS speed.
 Future<void> showSpeedometerCalibrationSheet(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
@@ -27,43 +29,79 @@ Future<void> showSpeedometerCalibrationSheet(BuildContext context) {
           borderRadius: 28,
           blurSigma: 28,
           color: glass.sheet,
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               Center(
                 child: Container(
-                  width: 40,
-                  height: 5,
+                  width: 38,
+                  height: 4.5,
                   decoration: BoxDecoration(
-                    color: glass.track,
+                    color: glass.tert,
                     borderRadius: BorderRadius.circular(999),
                   ),
                 ),
               ),
-              const SizedBox(height: 14),
-              Text(
-                'GPS VS. ŠTEVEC V AVTU',
-                style: AppTypography.heroLabel(glass.sub),
+              const SizedBox(height: 16),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          'GPS in števec v avtu',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.3,
+                            color: glass.text,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Zakaj GPS kaže 3–7 % manj',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: glass.sub,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SpringPress(
+                    onTap: () => Navigator.of(sheetContext).pop(),
+                    semanticLabel: 'Zapri pojasnilo',
+                    child: Container(
+                      width: 30,
+                      height: 30,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: glass.surface2,
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(
+                        LucideIcons.x,
+                        size: 15,
+                        color: glass.sub,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 4),
-              Text(
-                'Zakaj TEMPO kaže 3–7 % manj kot avto?',
-                style: TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.3,
-                  color: glass.text,
-                ),
-              ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               Container(
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 14,
+                ),
                 decoration: BoxDecoration(
                   color: glass.card,
                   borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: glass.border),
+                  border: Border.all(color: glass.border, width: 0.75),
                 ),
                 child: Row(
                   children: <Widget>[
@@ -73,8 +111,7 @@ Future<void> showSpeedometerCalibrationSheet(BuildContext context) {
                           Text(
                             'Števec v avtu',
                             style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
+                              fontSize: 11.5,
                               color: glass.sub,
                             ),
                           ),
@@ -87,26 +124,25 @@ Future<void> showSpeedometerCalibrationSheet(BuildContext context) {
                             'km/h',
                             style: TextStyle(
                               fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: glass.sub,
+                              color: glass.tert,
                             ),
                           ),
                         ],
                       ),
                     ),
                     Icon(
-                      Icons.arrow_forward_rounded,
-                      color: safe.base,
-                      size: 22,
+                      LucideIcons.arrowRight,
+                      color: glass.blue,
+                      size: 20,
                     ),
                     Expanded(
                       child: Column(
                         children: <Widget>[
                           Text(
-                            'Pravi GPS (TEMPO)',
+                            'Pravi GPS',
                             style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
                               color: safe.text,
                             ),
                           ),
@@ -119,8 +155,7 @@ Future<void> showSpeedometerCalibrationSheet(BuildContext context) {
                             'km/h',
                             style: TextStyle(
                               fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: safe.text,
+                              color: glass.sub,
                             ),
                           ),
                         ],
@@ -131,30 +166,29 @@ Future<void> showSpeedometerCalibrationSheet(BuildContext context) {
               ),
               const SizedBox(height: 14),
               Text(
-                'Po evropski uredbi UNECE R39 avtomobilski merilnik nikoli ne sme kazati manj od dejanske hitrosti, zato proizvajalci namerno dodajo 3–7 % rezerve.\n\n'
-                'TEMPO meri dejansko GPS hitrost, končno povprečje na odseku pa izračuna enako kot uradni sistem DARS: uradna dolžina odseka ÷ čas med vstopnim in izstopnim portalom.',
+                'Avtomobilski števci po evropski uredbi vedno kažejo 3–7 % več od dejanske hitrosti. TEMPO in sistem DARS merita pravo cestno hitrost.',
                 style: TextStyle(
                   fontSize: 13,
                   height: 1.45,
                   color: glass.sub,
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 18),
               SpringPress(
                 onTap: () => Navigator.of(sheetContext).pop(),
                 child: Container(
-                  height: 46,
+                  height: 48,
                   decoration: BoxDecoration(
-                    color: glass.text,
-                    borderRadius: BorderRadius.circular(999),
+                    color: glass.blue,
+                    borderRadius: BorderRadius.circular(14),
                   ),
                   alignment: Alignment.center,
-                  child: Text(
+                  child: const Text(
                     'Razumem',
                     style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: glass.bg,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
                     ),
                   ),
                 ),
@@ -167,37 +201,32 @@ Future<void> showSpeedometerCalibrationSheet(BuildContext context) {
   );
 }
 
-/// Phase 1 Settings & Automotive preferences sheet.
-class SettingsSheet extends ConsumerStatefulWidget {
-  const SettingsSheet({super.key});
-
-  static Future<void> show(BuildContext context) {
-    return showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (BuildContext _) => const SettingsSheet(),
-    );
-  }
+/// Simplified native iOS InsetGrouped `Nastavitve` tab (4th tab in the dock).
+class SettingsScreen extends ConsumerStatefulWidget {
+  const SettingsScreen({super.key});
 
   @override
-  ConsumerState<SettingsSheet> createState() => _SettingsSheetState();
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsSheetState extends ConsumerState<SettingsSheet> {
-  String? _audioTestFeedback;
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  String? _audioToast;
 
   Future<void> _runAudioTest() async {
-    setState(() => _audioTestFeedback = 'Predvajam glasovno opozorilo...');
+    setState(() => _audioToast = 'Predvajam glasovno opozorilo...');
     final ok = await ref
         .read(driveControllerProvider.notifier)
         .testVoiceDuckingAlert();
     if (!mounted) return;
     setState(() {
-      _audioTestFeedback = ok
-          ? 'Opozorilo predvajano (Audio Ducking aktiven)'
-          : 'Preizkus zvoka je na voljo na fizični napravi';
+      _audioToast = ok
+          ? 'Glasovno opozorilo predvajano (Audio Ducking)'
+          : 'Preizkus zvoka deluje na fizični napravi';
+    });
+    Future<void>.delayed(const Duration(seconds: 3), () {
+      if (mounted) {
+        setState(() => _audioToast = null);
+      }
     });
   }
 
@@ -207,341 +236,165 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
     final safe = glass.semantic(SpeedStatus.safe);
     final warn = glass.semantic(SpeedStatus.warn);
     final voiceEnabled = ref.watch(voiceAlertsEnabledProvider);
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(12, 12, 12, 12 + bottomInset),
-      child: GlassSurface(
-        borderRadius: 28,
-        blurSigma: 28,
-        color: glass.sheet,
-        padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+    return RiseIn(
+      child: ListView(
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              'Nastavitve',
+              style: AppTypography.screenTitle(glass.text),
+            ),
           ),
-          child: SingleChildScrollView(
-            child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: glass.track,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
+          if (_audioToast != null) ...<Widget>[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: glass.blue.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(14),
               ),
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              child: Row(
                 children: <Widget>[
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          'NASTAVITVE · TEMPO',
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.heroLabel(glass.sub),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Vožnja, zvok in zasebnost',
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: glass.text,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  Icon(LucideIcons.volume2, size: 15, color: glass.blue),
                   const SizedBox(width: 8),
-                  SpringPress(
-                    onTap: () => Navigator.of(context).pop(),
-                    semanticLabel: 'Zapri nastavitve',
-                    child: Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: glass.card,
-                        border: Border.all(color: glass.border),
-                      ),
-                      alignment: Alignment.center,
-                      child: Icon(
-                        Icons.close_rounded,
-                        size: 18,
-                        color: glass.text,
+                  Expanded(
+                    child: Text(
+                      _audioToast!,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                        color: glass.blue,
                       ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
+            ),
+          ],
+          const SizedBox(height: 18),
 
-              // 1. Tracking Mode (Phase 1 Manual active, Phase 2 Auto roadmap)
-              Text(
-                'NAČIN SLEDENJA',
-                style: AppTypography.heroLabel(glass.sub),
-              ),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: safe.soft,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: safe.line),
+          // Group 1: SLEDENJE
+          const _GroupHeader('SLEDENJE'),
+          _InsetGroup(
+            children: <Widget>[
+              _SettingsRow(
+                icon: LucideIcons.navigation,
+                iconBg: safe.base,
+                title: 'Ročni način',
+                trailing: Icon(
+                  LucideIcons.check,
+                  size: 18,
+                  color: glass.blue,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: <Widget>[
-                        Expanded(
-                          child: Text(
-                            'Ročni način',
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
-                              color: glass.text,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: safe.base,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: const Text(
-                            'AKTIVNO · FAZA 1',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ],
+              ),
+              Opacity(
+                opacity: 0.55,
+                child: _SettingsRow(
+                  icon: LucideIcons.sparkles,
+                  iconBg: const Color(0xFF8E8E93),
+                  title: 'Samodejni zagon',
+                  trailing: Text(
+                    'Kmalu',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: glass.sub,
                     ),
-                    const SizedBox(height: 4),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const _GroupFooter(
+            'Ročni način deluje v ozadju z dovoljenjem »Med uporabo«.',
+          ),
+          const SizedBox(height: 20),
+
+          // Group 2: ZVOK
+          const _GroupHeader('ZVOK'),
+          _InsetGroup(
+            children: <Widget>[
+              _SettingsRow(
+                icon: LucideIcons.volume2,
+                iconBg: glass.blue,
+                title: 'Glasovna opozorila',
+                trailing: CupertinoSwitch(
+                  value: voiceEnabled,
+                  activeTrackColor: safe.base,
+                  onChanged: (_) =>
+                      ref.read(voiceAlertsEnabledProvider.notifier).toggle(),
+                ),
+              ),
+              _SettingsRow(
+                icon: LucideIcons.bellRing,
+                iconBg: warn.base,
+                title: 'Preizkusi zvok',
+                onTap: _runAudioTest,
+                trailing: Text(
+                  'Predvajaj',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: glass.blue,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const _GroupFooter(
+            'Kratko utiša glasbo brez prekinitve navigacije Google Maps.',
+          ),
+          const SizedBox(height: 20),
+
+          // Group 3: POMOČ IN NAPRAVA
+          const _GroupHeader('POMOČ IN NAPRAVA'),
+          _InsetGroup(
+            children: <Widget>[
+              _SettingsRow(
+                icon: LucideIcons.gauge,
+                iconBg: const Color(0xFF5856D6),
+                title: 'GPS in števec v avtu',
+                onTap: () => showSpeedometerCalibrationSheet(context),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
                     Text(
-                      'Pred vožnjo tapneš »Začni vožnjo«. Sledenje teče zanesljivo v ozadju z dovoljenjem »Med uporabo« (brez potrebe po dovoljenju »Vedno«).',
-                      style: TextStyle(
-                        fontSize: 12,
-                        height: 1.4,
+                      '3–7 %',
+                      style: AppTypography.tabularBody(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w400,
                         color: glass.sub,
                       ),
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: glass.card,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: glass.border),
-                ),
-                child: Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            'Samodejno prebujanje',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: glass.sub,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            'Zaznava vožnje + 200 m parkirna ograja. Pride po terenskem testiranju.',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: glass.sub.withValues(alpha: 0.8),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: glass.track,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        'FAZA 2',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          color: glass.sub,
-                        ),
-                      ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      LucideIcons.chevronRight,
+                      size: 16,
+                      color: glass.tert,
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
-
-              // 2. Voice alerts & Audio Ducking
-              Text(
-                'GLASOVNA OPOZORILA IN CARPLAY',
-                style: AppTypography.heroLabel(glass.sub),
-              ),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: glass.card,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: glass.border),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
-                                'Glasovna opozorila (Audio Ducking)',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                  color: glass.text,
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                'Začasno utiša glasbo brez prekinitve Google Maps. Na Apple CarPlay so glasovna opozorila edini kanal med vožnjo.',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  height: 1.38,
-                                  color: glass.sub,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Switch.adaptive(
-                          value: voiceEnabled,
-                          activeTrackColor: safe.base,
-                          onChanged: (_) => ref
-                              .read(voiceAlertsEnabledProvider.notifier)
-                              .toggle(),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    SpringPress(
-                      onTap: _runAudioTest,
-                      child: Container(
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: glass.indicator,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: glass.border),
-                        ),
-                        alignment: Alignment.center,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: <Widget>[
-                            Icon(
-                              Icons.volume_up_rounded,
-                              size: 16,
-                              color: glass.text,
-                            ),
-                            const SizedBox(width: 7),
-                            Flexible(
-                              child: Text(
-                                'Preizkusi glasovno opozorilo',
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: glass.text,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (_audioTestFeedback != null) ...<Widget>[
-                      const SizedBox(height: 8),
-                      Text(
-                        _audioTestFeedback!,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: safe.text,
-                        ),
-                      ),
-                    ],
-                  ],
+              _SettingsRow(
+                icon: LucideIcons.batteryCharging,
+                iconBg: warn.base,
+                title: 'Zanesljivost ozadja',
+                onTap: () =>
+                    ref.read(nativeEngineBridgeProvider).openBatterySettings(),
+                trailing: Icon(
+                  LucideIcons.chevronRight,
+                  size: 16,
+                  color: glass.tert,
                 ),
               ),
-              const SizedBox(height: 16),
-
-              // 3. Speedometer Calibration & Battery Helper
-              Text(
-                'POMOČ NA CESTI',
-                style: AppTypography.heroLabel(glass.sub),
-              ),
-              const SizedBox(height: 8),
-              _SettingsActionTile(
-                icon: Icons.speed_rounded,
-                accent: safe.base,
-                title: 'Zakaj GPS kaže manj kot števec v avtu?',
-                subtitle: 'Avto 130 km/h ≈ pravi GPS 124 km/h (+3–7 %)',
-                onTap: () {
-                  Navigator.of(context).pop();
-                  showSpeedometerCalibrationSheet(context);
-                },
-              ),
-              const SizedBox(height: 8),
-              _SettingsActionTile(
-                icon: Icons.battery_saver_rounded,
-                accent: warn.base,
-                title: 'Zanesljivost ozadja (Samsung / Xiaomi)',
-                subtitle: 'Odpri sistemske nastavitve baterije za TEMPO',
-                onTap: () {
-                  ref.read(nativeEngineBridgeProvider).openBatterySettings();
-                },
-              ),
-              const SizedBox(height: 8),
-              _SettingsActionTile(
-                icon: Icons.shield_outlined,
-                accent: glass.sub,
-                title: 'Razlaga uporabe lokacije in zasebnosti',
-                subtitle: '100 % brez strežnikov · samo Slovenija (A1, A2)',
+              _SettingsRow(
+                icon: LucideIcons.shieldCheck,
+                iconBg: safe.base,
+                title: 'Lokacija in zasebnost',
                 onTap: () async {
-                  Navigator.of(context).pop();
                   final openSettings = await LocationDisclosureScreen.showModal(
                     context,
                     forSettings: true,
@@ -552,89 +405,171 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                         .openAppSettings();
                   }
                 },
+                trailing: Icon(
+                  LucideIcons.chevronRight,
+                  size: 16,
+                  color: glass.tert,
+                ),
               ),
-              const SizedBox(height: 8),
-              _SettingsActionTile(
-                icon: Icons.terminal_rounded,
-                accent: glass.sub,
-                title: 'Terenski dnevnik in Demo / GPX',
-                subtitle: 'Dostopno tudi z dolgim pritiskom na GPS oznako',
-                onTap: () {
-                  Navigator.of(context).pop();
-                  FieldDiagnosticsSheet.show(context);
-                },
+              _SettingsRow(
+                icon: LucideIcons.terminal,
+                iconBg: const Color(0xFF636366),
+                title: 'Terenski dnevnik',
+                onTap: () => FieldDiagnosticsSheet.show(context),
+                trailing: Icon(
+                  LucideIcons.chevronRight,
+                  size: 16,
+                  color: glass.tert,
+                ),
               ),
             ],
           ),
-        ),
+          const SizedBox(height: 20),
+          Center(
+            child: Text(
+              'TEMPO 1.0 · 100 % na napravi · Slovenija',
+              style: TextStyle(
+                fontSize: 11.5,
+                color: glass.tert,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GroupHeader extends StatelessWidget {
+  const _GroupHeader(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w500,
+          letterSpacing: 0.4,
+          color: context.glass.sub,
         ),
       ),
     );
   }
 }
 
-class _SettingsActionTile extends StatelessWidget {
-  const _SettingsActionTile({
-    required this.icon,
-    required this.accent,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
+class _GroupFooter extends StatelessWidget {
+  const _GroupFooter(this.text);
 
-  final IconData icon;
-  final Color accent;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 11.5,
+          height: 1.35,
+          color: context.glass.sub,
+        ),
+      ),
+    );
+  }
+}
+
+class _InsetGroup extends StatelessWidget {
+  const _InsetGroup({required this.children});
+
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
     final glass = context.glass;
-    return SpringPress(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: glass.card,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: glass.border),
-        ),
-        child: Row(
-          children: <Widget>[
-            Icon(icon, size: 20, color: accent),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: glass.text,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: glass.sub,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(
-              Icons.chevron_right_rounded,
-              size: 18,
-              color: glass.sub,
-            ),
-          ],
-        ),
+    return Container(
+      decoration: BoxDecoration(
+        color: glass.card,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: glass.border, width: 0.75),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: List<Widget>.generate(children.length, (int i) {
+          return Column(
+            children: <Widget>[
+              if (i > 0)
+                Divider(
+                  height: 0.5,
+                  thickness: 0.5,
+                  indent: 54,
+                  color: glass.border,
+                ),
+              children[i],
+            ],
+          );
+        }),
       ),
     );
+  }
+}
+
+class _SettingsRow extends StatelessWidget {
+  const _SettingsRow({
+    required this.icon,
+    required this.iconBg,
+    required this.title,
+    required this.trailing,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final Color iconBg;
+  final String title;
+  final Widget trailing;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final glass = context.glass;
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      child: Row(
+        children: <Widget>[
+          Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              color: iconBg,
+              borderRadius: BorderRadius.circular(7),
+            ),
+            alignment: Alignment.center,
+            child: Icon(icon, size: 15, color: Colors.white),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w500,
+                color: glass.text,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          trailing,
+        ],
+      ),
+    );
+
+    if (onTap == null) return content;
+    return SpringPress(onTap: onTap, child: content);
   }
 }

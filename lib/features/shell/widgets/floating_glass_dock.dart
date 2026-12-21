@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/glass_surface.dart';
 import '../../../core/widgets/spring_press.dart';
 
-/// Floating liquid-glass bottom navigation dock (`Vožnja`, `Odseki`, `Zgodovina`)
-/// with spring-animated sliding pill indicator.
+/// Native iOS floating translucent 4-tab bar (`Vožnja`, `Odseki`, `Zgodovina`, `Nastavitve`)
+/// with crisp Lucide icons and spring-animated sliding capsule indicator.
 class FloatingGlassDock extends StatelessWidget {
   const FloatingGlassDock({
     super.key,
@@ -18,9 +19,10 @@ class FloatingGlassDock extends StatelessWidget {
 
   static const List<({String label, IconData icon})> _items =
       <({String label, IconData icon})>[
-    (label: 'Vožnja', icon: Icons.speed_rounded),
-    (label: 'Odseki', icon: Icons.route_rounded),
-    (label: 'Zgodovina', icon: Icons.schedule_rounded),
+    (label: 'Vožnja', icon: LucideIcons.navigation2),
+    (label: 'Odseki', icon: LucideIcons.route),
+    (label: 'Zgodovina', icon: LucideIcons.clock),
+    (label: 'Nastavitve', icon: LucideIcons.slidersHorizontal),
   ];
 
   @override
@@ -28,18 +30,18 @@ class FloatingGlassDock extends StatelessWidget {
     final glass = context.glass;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       child: GlassSurface(
-        height: 64,
-        borderRadius: 999,
-        blurSigma: 24,
+        height: 62,
+        borderRadius: 31,
+        blurSigma: 26,
         color: glass.dock,
-        padding: const EdgeInsets.all(6),
+        padding: const EdgeInsets.all(4),
         boxShadow: const <BoxShadow>[
           BoxShadow(
-            color: Color.fromRGBO(0, 0, 0, 0.25),
-            blurRadius: 32,
-            offset: Offset(0, 12),
+            color: Color.fromRGBO(0, 0, 0, 0.22),
+            blurRadius: 28,
+            offset: Offset(0, 10),
           ),
         ],
         child: LayoutBuilder(
@@ -48,17 +50,17 @@ class FloatingGlassDock extends StatelessWidget {
             return Stack(
               children: <Widget>[
                 AnimatedPositioned(
-                  duration: const Duration(milliseconds: 550),
-                  curve: const Cubic(0.34, 1.45, 0.64, 1.0),
+                  duration: const Duration(milliseconds: 420),
+                  curve: const Cubic(0.32, 0.72, 0.0, 1.0),
                   top: 0,
                   bottom: 0,
                   left: itemWidth * activeIndex,
                   width: itemWidth,
                   child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 400),
+                    duration: const Duration(milliseconds: 300),
                     decoration: BoxDecoration(
                       color: glass.indicator,
-                      borderRadius: BorderRadius.circular(999),
+                      borderRadius: BorderRadius.circular(27),
                     ),
                   ),
                 ),
@@ -66,34 +68,34 @@ class FloatingGlassDock extends StatelessWidget {
                   children: List<Widget>.generate(_items.length, (int i) {
                     final item = _items[i];
                     final selected = i == activeIndex;
-                    final fg = selected ? glass.text : glass.sub;
+                    final fg = selected ? glass.blue : glass.sub;
                     return Expanded(
                       child: SpringPress(
                         onTap: () => onSelect(i),
                         semanticLabel: item.label,
                         child: SizedBox(
-                          height: 52,
+                          height: 54,
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: <Widget>[
-                              AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 250),
-                                child: Icon(
-                                  item.icon,
-                                  key: ValueKey<bool>(selected),
-                                  size: 20,
-                                  color: fg,
-                                ),
+                              Icon(
+                                item.icon,
+                                size: 19,
+                                color: fg,
                               ),
                               const SizedBox(height: 3),
-                              AnimatedDefaultTextStyle(
-                                duration: const Duration(milliseconds: 300),
+                              Text(
+                                item.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
+                                  fontSize: 10.5,
+                                  fontWeight: selected
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                                  letterSpacing: -0.1,
                                   color: fg,
                                 ),
-                                child: Text(item.label),
                               ),
                             ],
                           ),

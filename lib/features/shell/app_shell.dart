@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
@@ -22,9 +21,9 @@ import 'widgets/top_status_bar.dart';
 /// Root automotive application shell combining:
 /// - First-launch Prominent Disclosure gate (strictly before any OS location prompt)
 /// - Background health watchdog on app resume (detects Samsung/Xiaomi kills)
-/// - Ambient breathing glow & top GPS / Settings / Light-Dark status bar
-/// - 3 tabs (`Vožnja`, `Odseki`, `Zgodovina`) with automatic `WakelockPlus` on `Vožnja`
-/// - Floating liquid-glass bottom navigation dock
+/// - Subtle ambient semantic glow on `Vožnja`
+/// - Native iOS 4-tab floating translucent bar (`Vožnja`, `Odseki`, `Zgodovina`, `Nastavitve`)
+/// - Automatic `WakelockPlus` on `Vožnja`
 /// - Spring-animated `Odsek zaključen` completion overlay
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
@@ -35,7 +34,7 @@ class AppShell extends ConsumerStatefulWidget {
 
 class _AppShellState extends ConsumerState<AppShell>
     with WidgetsBindingObserver {
-  /// Allows reviewers/users who tap "Preizkusi Demo vožnjo (brez GPS)" to explore
+  /// Allows reviewers/users who tap "Preizkusi Demo vožnjo brez GPS" to explore
   /// the live simulated drive without marking location disclosure accepted.
   bool _demoSessionBypass = false;
 
@@ -77,6 +76,7 @@ class _AppShellState extends ConsumerState<AppShell>
     final glass = context.glass;
     final activeTab = ref.watch(activeTabProvider);
     final isDarkMode = ref.watch(isDarkModeProvider);
+    final voiceEnabled = ref.watch(voiceAlertsEnabledProvider);
     final disclosureAccepted = ref.watch(disclosureAcceptedProvider);
     final driveState = ref.watch(driveControllerProvider);
 
@@ -86,49 +86,53 @@ class _AppShellState extends ConsumerState<AppShell>
 
     final bottomSafe = MediaQuery.paddingOf(context).bottom;
     final showDisclosureGate = !disclosureAccepted && !_demoSessionBypass;
+    final activeSec =
+        driveState.isActive ? (driveState.activeSection ?? driveState.completedSummary?.section) : null;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: AnimatedContainer(
-        duration: const Duration(milliseconds: 500),
+        duration: const Duration(milliseconds: 380),
         color: glass.bg,
         child: Stack(
           children: <Widget>[
-            // Ambient breathing semantic glow behind the speedometer
-            AmbientGlow(
-              status: driveState.semanticStatus,
-              isStandby: driveState.isStandby,
-            ),
+            // Ambient semantic glow visible on Drive tab
+            if (activeTab == 0)
+              AmbientGlow(
+                status: driveState.semanticStatus,
+                isStandby: driveState.isStandby,
+              ),
 
             // Main foreground layout
             SafeArea(
               bottom: false,
               child: Column(
                 children: <Widget>[
-                  TopStatusBar(
-                    gpsState: driveState.gpsState,
-                    isDarkMode: isDarkMode,
-                    isDebugOverride: driveState.isDebugOverride,
-                    hasErrorHint: driveState.gpsErrorHint != null,
-                    onToggleTheme: () =>
-                        ref.read(isDarkModeProvider.notifier).toggle(),
-                    onOpenDiagnostics: () =>
-                        FieldDiagnosticsSheet.show(context, initialTab: 0),
-                    onOpenSettings: () => SettingsSheet.show(context),
-                    onOpenDebugDemo: kDebugMode
-                        ? () =>
-                            FieldDiagnosticsSheet.show(context, initialTab: 1)
-                        : null,
-                  ),
+                  if (activeTab == 0)
+                    TopStatusBar(
+                      gpsState: driveState.gpsState,
+                      manualDriveActive: driveState.manualDriveActive,
+                      isDarkMode: isDarkMode,
+                      voiceAlertsEnabled: voiceEnabled,
+                      activeSection: activeSec,
+                      onToggleVoice: () => ref
+                          .read(voiceAlertsEnabledProvider.notifier)
+                          .toggle(),
+                      onToggleTheme: () =>
+                          ref.read(isDarkModeProvider.notifier).toggle(),
+                      onOpenDiagnostics: () =>
+                          FieldDiagnosticsSheet.show(context, initialTab: 0),
+                    ),
                   Expanded(
                     child: Padding(
-                      padding: EdgeInsets.only(bottom: 92 + bottomSafe),
+                      padding: EdgeInsets.only(bottom: 84 + bottomSafe),
                       child: IndexedStack(
                         index: activeTab,
                         children: const <Widget>[
                           DriveScreen(),
                           SectionsScreen(),
                           HistoryScreen(),
+                          SettingsScreen(),
                         ],
                       ),
                     ),
@@ -137,11 +141,11 @@ class _AppShellState extends ConsumerState<AppShell>
               ),
             ),
 
-            // Floating liquid-glass bottom dock
+            // Floating native iOS 4-tab translucent bar
             Positioned(
               left: 0,
               right: 0,
-              bottom: 20 + bottomSafe,
+              bottom: 14 + bottomSafe,
               child: FloatingGlassDock(
                 activeIndex: activeTab,
                 onSelect: (int idx) =>
@@ -171,12 +175,14 @@ class _AppShellState extends ConsumerState<AppShell>
                   },
                   onStartDemoDrive: () {
                     setState(() => _demoSessionBypass = true);
-                    ref
-                        .read(driveControllerProvider.notifier)
-                        .startSectionSimulation(
-                          sectionId: 'a1-podmilj-locica-mb',
-                          speedKmh: 96.0,
-                        );
+                    unawaited(
+                      ref
+                          .read(driveControllerProvider.notifier)
+                          .startSectionSimulation(
+                            sectionId: 'a1-podmilj-locica-mb',
+                            speedKmh: 96.0,
+                          ),
+                    );
                   },
                 ),
               ),

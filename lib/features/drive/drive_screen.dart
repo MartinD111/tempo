@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/pacing_calculator.dart';
 import '../../core/utils/slovenian_formatters.dart';
 import '../../core/widgets/automotive_badges.dart';
-import '../../core/widgets/glass_surface.dart';
 import '../../core/widgets/spring_press.dart';
 import '../../data/models/drive_state.dart';
 import '../../data/models/highway_section.dart';
@@ -17,9 +17,8 @@ import 'state/drive_controller.dart';
 import 'widgets/pacing_pill.dart';
 import 'widgets/speedometer_ring.dart';
 
-/// Main automotive `Vožnja` tab combining `@design_reference.html` frosted glass
-/// aesthetics with Phase 1 Manual Mode controls, speedometer calibration info,
-/// and Google Play-compliant Prominent Disclosure gates.
+/// Main automotive `Vožnja` tab: pure precision numbers + clean native iOS widgets,
+/// zero dot-pills, crisp single-line speedometer calibration link.
 class DriveScreen extends ConsumerWidget {
   const DriveScreen({super.key});
 
@@ -95,31 +94,55 @@ class DriveScreen extends ConsumerWidget {
                 Column(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    // Top status pill: Active section route OR Phase 1 Manual Mode CTA
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 450),
-                      switchInCurve: const Cubic(0.34, 1.4, 0.64, 1.0),
-                      switchOutCurve: Curves.easeOutCubic,
-                      child: drive.isActive && activeSec != null
-                          ? RiseIn(
-                              key: ValueKey<String>('active_${activeSec.id}'),
-                              child: _ActiveSectionPill(section: activeSec),
-                            )
-                          : RiseIn(
-                              key: ValueKey<String>(
-                                'manual_${drive.manualDriveActive}_${drive.gpsErrorHint != null}',
-                              ),
-                              child: _ManualModeControlPill(
-                                drive: drive,
-                                onToggle: () =>
-                                    _handleManualToggle(context, ref, drive),
-                              ),
-                            ),
+                    const SizedBox(height: 6),
+                    // Precision speedometer ring
+                    SpeedometerRing(
+                      ringFraction: drive.ringFraction,
+                      displaySpeedKmh: heroSpeed,
+                      isActive: drive.isActive,
+                      status: drive.semanticStatus,
+                      manualDriveActive: drive.manualDriveActive,
                     ),
+                    if (drive.isStandby) ...<Widget>[
+                      // Clean single-line native iOS blue info trigger (NO bulky 2-line pill!)
+                      SpringPress(
+                        onTap: () => showSpeedometerCalibrationSheet(context),
+                        semanticLabel: 'Zakaj GPS kaže manj kot števec v avtu',
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Icon(
+                                LucideIcons.info,
+                                size: 13.5,
+                                color: glass.blue,
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  'Števec ~130 · Zakaj GPS kaže manj?',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: glass.blue,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                     if (drive.isStandby &&
                         drive.gpsErrorHint != null) ...<Widget>[
                       const SizedBox(height: 8),
-                      _StandbyHintChip(
+                      _StandbyHintBanner(
                         message: drive.gpsErrorHint!,
                         actionLabel: drive.permissionOutcome ==
                                 GpsPermissionOutcome.deniedForever
@@ -134,7 +157,7 @@ class DriveScreen extends ConsumerWidget {
                     if (drive.isStandby &&
                         drive.backgroundKillDetected) ...<Widget>[
                       const SizedBox(height: 8),
-                      _StandbyHintChip(
+                      _StandbyHintBanner(
                         message:
                             'Telefon je prekinil ozadje · preveri baterijo',
                         actionLabel: 'Baterija',
@@ -143,56 +166,13 @@ class DriveScreen extends ConsumerWidget {
                             .openBatterySettings(),
                       ),
                     ],
-                    const SizedBox(height: 12),
-                    // Speedometer ring (always centered)
-                    SpeedometerRing(
-                      ringFraction: drive.ringFraction,
-                      displaySpeedKmh: heroSpeed,
-                      isActive: drive.isActive,
-                      status: drive.semanticStatus,
-                    ),
-                    if (drive.isStandby) ...<Widget>[
-                      const SizedBox(height: 8),
-                      SpringPress(
-                        onTap: () => showSpeedometerCalibrationSheet(context),
-                        semanticLabel: 'Zakaj GPS kaže manj kot števec v avtu',
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              Icon(
-                                Icons.info_outline_rounded,
-                                size: 13,
-                                color: glass.sub,
-                              ),
-                              const SizedBox(width: 5),
-                              Flexible(
-                                child: Text(
-                                  'Zakaj GPS kaže manj kot števec?',
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: glass.sub,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
                   ],
                 ),
                 const SizedBox(height: 12),
-                // Lower section morphing smoothly between Standby & Active details
+                // Lower widget stack morphing smoothly between Standby & Active details
                 AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 500),
-                  switchInCurve: const Cubic(0.34, 1.4, 0.64, 1.0),
+                  duration: const Duration(milliseconds: 420),
+                  switchInCurve: const Cubic(0.32, 0.72, 0.0, 1.0),
                   switchOutCurve: Curves.easeOutCubic,
                   child: drive.isActive && activeSec != null
                       ? _ActiveDetailsGroup(
@@ -200,9 +180,11 @@ class DriveScreen extends ConsumerWidget {
                           drive: drive,
                           section: activeSec,
                         )
-                      : _StandbyNextSectionCard(
-                          key: const ValueKey<String>('standby_card'),
+                      : _StandbyWidgetsGroup(
+                          key: const ValueKey<String>('standby_group'),
                           drive: drive,
+                          onToggleManual: () =>
+                              _handleManualToggle(context, ref, drive),
                         ),
                 ),
               ],
@@ -214,65 +196,102 @@ class DriveScreen extends ConsumerWidget {
   }
 }
 
-class _ManualModeControlPill extends StatelessWidget {
-  const _ManualModeControlPill({
+class _StandbyWidgetsGroup extends StatelessWidget {
+  const _StandbyWidgetsGroup({
+    super.key,
     required this.drive,
-    required this.onToggle,
+    required this.onToggleManual,
   });
 
   final DriveState drive;
-  final VoidCallback onToggle;
+  final VoidCallback onToggleManual;
 
   @override
   Widget build(BuildContext context) {
     final glass = context.glass;
     final safe = glass.semantic(SpeedStatus.safe);
+    final over = glass.semantic(SpeedStatus.over);
     final isRunning = drive.manualDriveActive;
 
-    return SpringPress(
-      onTap: onToggle,
-      semanticLabel: isRunning ? 'Ustavi vožnjo' : 'Začni vožnjo',
-      child: GlassSurface(
-        height: 44,
-        borderRadius: 999,
-        color: isRunning ? safe.soft : glass.card,
-        borderColor: isRunning ? safe.line : glass.border,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Icon(
-              isRunning
-                  ? Icons.stop_circle_outlined
-                  : Icons.play_arrow_rounded,
-              size: 18,
-              color: isRunning ? safe.text : safe.base,
-            ),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                isRunning
-                    ? (drive.isDebugOverride
-                        ? 'Demo vožnja aktivna · Ustavi'
-                        : 'Vožnja aktivna · Ustavi')
-                    : 'Začni vožnjo · ročni način',
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: isRunning ? safe.text : glass.text,
-                ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        // Clean full-width native iOS Manual Drive action row (zero dot-pills!)
+        RiseIn(
+          child: SpringPress(
+            onTap: onToggleManual,
+            semanticLabel: isRunning ? 'Ustavi vožnjo' : 'Začni vožnjo',
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 300),
+              height: 52,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(
+                color: isRunning ? glass.card : safe.base,
+                borderRadius: BorderRadius.circular(18),
+                border: isRunning
+                    ? Border.all(color: glass.border, width: 0.75)
+                    : null,
+              ),
+              child: Row(
+                children: <Widget>[
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: isRunning
+                          ? over.soft
+                          : Colors.white.withValues(alpha: 0.22),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(
+                      isRunning ? LucideIcons.square : LucideIcons.play,
+                      size: 14,
+                      color: isRunning ? over.text : Colors.white,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      isRunning
+                          ? (drive.isDebugOverride
+                              ? 'Ustavi demo vožnjo'
+                              : 'Ustavi merjenje vožnje')
+                          : 'Začni vožnjo',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        color: isRunning ? glass.text : Colors.white,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    isRunning ? 'Ustavi' : 'Ročni način',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: isRunning
+                          ? over.text
+                          : Colors.white.withValues(alpha: 0.90),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
+          ),
         ),
-      ),
+        const SizedBox(height: 10),
+        _StandbyNextSectionCard(drive: drive),
+      ],
     );
   }
 }
 
-class _StandbyHintChip extends StatelessWidget {
-  const _StandbyHintChip({
+class _StandbyHintBanner extends StatelessWidget {
+  const _StandbyHintBanner({
     required this.message,
     this.actionLabel,
     this.onAction,
@@ -285,16 +304,17 @@ class _StandbyHintChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final warn = context.glass.semantic(SpeedStatus.warn);
-    return GlassSurface(
-      borderRadius: 16,
-      color: warn.soft,
-      borderColor: warn.line,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: warn.soft,
+        borderRadius: BorderRadius.circular(14),
+      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Icon(Icons.warning_amber_rounded, size: 15, color: warn.text),
-          const SizedBox(width: 7),
+          Icon(LucideIcons.triangleAlert, size: 15, color: warn.text),
+          const SizedBox(width: 8),
           Flexible(
             child: Text(
               message,
@@ -309,73 +329,16 @@ class _StandbyHintChip extends StatelessWidget {
             const SizedBox(width: 8),
             SpringPress(
               onTap: onAction,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 9,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: warn.base.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  actionLabel!,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color: warn.text,
-                  ),
+              child: Text(
+                actionLabel!,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: context.glass.blue,
                 ),
               ),
             ),
           ],
-        ],
-      ),
-    );
-  }
-}
-
-class _ActiveSectionPill extends StatelessWidget {
-  const _ActiveSectionPill({required this.section});
-
-  final HighwaySection section;
-
-  @override
-  Widget build(BuildContext context) {
-    final glass = context.glass;
-    return GlassSurface(
-      height: 44,
-      borderRadius: 999,
-      padding: const EdgeInsets.fromLTRB(6, 0, 16, 0),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          HighwayBadge(
-            highway: section.highway,
-            height: 32,
-            fontSize: 14,
-          ),
-          const SizedBox(width: 10),
-          Flexible(
-            child: Text(
-              section.routeArrowName,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: glass.text,
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Text(
-            '${SlovenianFormatters.km1(section.lengthKm)} km',
-            style: AppTypography.tabularBody(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: glass.sub,
-            ),
-          ),
         ],
       ),
     );
@@ -395,7 +358,9 @@ class _ActiveDetailsGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final glass = context.glass;
-    final semantic = glass.semantic(drive.semanticStatus);
+    final semantic = glass.semantic(
+      drive.inTunnelDropout ? SpeedStatus.warn : drive.semanticStatus,
+    );
     final pacing = drive.pacing ??
         PacingCalculator.calculate(
           totalLengthMeters: section.lengthMeters.toDouble(),
@@ -405,29 +370,40 @@ class _ActiveDetailsGroup extends StatelessWidget {
           currentAverageKmh: drive.averageSpeedKmh,
         );
 
+    final elapsedMin = (drive.elapsedSeconds / 60).floor();
+    final elapsedSec = (drive.elapsedSeconds % 60).round();
+    final elapsedFormatted =
+        '${elapsedMin.toString().padLeft(2, '0')}:${elapsedSec.toString().padLeft(2, '0')}';
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        // Dual metric cards: Trenutna hitrost | Omejitev na odseku
+        // Dual native iOS metric tiles
         RiseIn(
           child: Row(
             children: <Widget>[
               Expanded(
-                child: GlassSurface(
+                child: Container(
                   height: 76,
-                  borderRadius: 22,
                   padding: const EdgeInsets.symmetric(horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: glass.card,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: glass.border, width: 0.75),
+                  ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        'Trenutna hitrost',
+                        drive.inTunnelDropout
+                            ? 'Čas od vstopa'
+                            : 'Trenutna GPS',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
                           color: glass.sub,
                         ),
                       ),
@@ -438,35 +414,41 @@ class _ActiveDetailsGroup extends StatelessWidget {
                         children: <Widget>[
                           Text(
                             drive.inTunnelDropout
-                                ? '–'
+                                ? elapsedFormatted
                                 : '${drive.currentSpeedKmh.round()}',
                             style: AppTypography.metricValue(glass.text),
                           ),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              'km/h',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: glass.sub,
+                          if (!drive.inTunnelDropout) ...<Widget>[
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                'km/h',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: glass.sub,
+                                ),
                               ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
                     ],
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Expanded(
-                child: GlassSurface(
+                child: Container(
                   height: 76,
-                  borderRadius: 22,
                   padding: const EdgeInsets.fromLTRB(16, 0, 12, 0),
+                  decoration: BoxDecoration(
+                    color: glass.card,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: glass.border, width: 0.75),
+                  ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: <Widget>[
@@ -480,8 +462,8 @@ class _ActiveDetailsGroup extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w500,
                                 color: glass.sub,
                               ),
                             ),
@@ -502,9 +484,9 @@ class _ActiveDetailsGroup extends StatelessWidget {
                       const SizedBox(width: 6),
                       SpeedLimitSign(
                         limitKmh: section.speedLimitKmh,
-                        diameter: 54,
-                        borderWidth: 6,
-                        fontSize: 19,
+                        diameter: 46,
+                        borderWidth: 5,
+                        fontSize: 16,
                       ),
                     ],
                   ),
@@ -513,8 +495,8 @@ class _ActiveDetailsGroup extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 14),
-        // Smart Pacing Pill
+        const SizedBox(height: 10),
+        // Smart Pacing / Tunnel guidance widget
         RiseIn(
           child: PacingPill(
             pacing: pacing,
@@ -522,12 +504,16 @@ class _ActiveDetailsGroup extends StatelessWidget {
             inTunnelDropout: drive.inTunnelDropout,
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
         // Remaining distance & section progress card
         RiseIn(
-          child: GlassSurface(
-            borderRadius: 22,
+          child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            decoration: BoxDecoration(
+              color: glass.card,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: glass.border, width: 0.75),
+            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
@@ -539,7 +525,7 @@ class _ActiveDetailsGroup extends StatelessWidget {
                     Text(
                       'Še ${SlovenianFormatters.metersToKm1(drive.remainingMeters)} km',
                       style: AppTypography.tabularBody(
-                        fontSize: 16,
+                        fontSize: 15.5,
                         fontWeight: FontWeight.w700,
                         color: glass.text,
                       ),
@@ -549,8 +535,8 @@ class _ActiveDetailsGroup extends StatelessWidget {
                         drive.estimatedRemainingSeconds,
                       ),
                       style: AppTypography.tabularBody(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
                         color: glass.sub,
                       ),
                     ),
@@ -560,20 +546,20 @@ class _ActiveDetailsGroup extends StatelessWidget {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(999),
                   child: Container(
-                    height: 10,
+                    height: 6,
                     width: double.infinity,
                     color: glass.track,
                     alignment: Alignment.centerLeft,
                     child: TweenAnimationBuilder<double>(
-                      duration: const Duration(milliseconds: 650),
-                      curve: Curves.easeOutCubic,
+                      duration: const Duration(milliseconds: 520),
+                      curve: const Cubic(0.32, 0.72, 0.0, 1.0),
                       tween: Tween<double>(end: drive.progressFraction),
                       builder: (BuildContext context, double pct, Widget? _) {
                         return FractionallySizedBox(
                           widthFactor: pct.clamp(0.0, 1.0),
                           child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 700),
-                            height: 10,
+                            duration: const Duration(milliseconds: 400),
+                            height: 6,
                             decoration: BoxDecoration(
                               color: semantic.base,
                               borderRadius: BorderRadius.circular(999),
@@ -584,17 +570,17 @@ class _ActiveDetailsGroup extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: <Widget>[
                     Flexible(
                       child: Text(
-                        'Vstop · ${section.entryLabel}',
+                        section.entryLabel,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w500,
                           color: glass.sub,
                         ),
@@ -603,12 +589,12 @@ class _ActiveDetailsGroup extends StatelessWidget {
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
-                        'Izstop · ${section.exitLabel}',
+                        section.exitLabel,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.right,
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w500,
                           color: glass.sub,
                         ),
@@ -626,10 +612,7 @@ class _ActiveDetailsGroup extends StatelessWidget {
 }
 
 class _StandbyNextSectionCard extends StatelessWidget {
-  const _StandbyNextSectionCard({
-    super.key,
-    required this.drive,
-  });
+  const _StandbyNextSectionCard({required this.drive});
 
   final DriveState drive;
 
@@ -643,86 +626,88 @@ class _StandbyNextSectionCard extends StatelessWidget {
 
     final distKmText = drive.distanceToNextMeters != null
         ? '${SlovenianFormatters.metersToKm1(drive.distanceToNextMeters!)} km'
-        : '– km';
+        : '${SlovenianFormatters.km1(next.lengthKm)} km';
     final etaHint = drive.etaToNextSeconds != null
-        ? ' · ${SlovenianFormatters.durationMinSec(drive.etaToNextSeconds!)}'
-        : '';
+        ? 'čez ${SlovenianFormatters.durationMinSec(drive.etaToNextSeconds!)}'
+        : next.direction;
 
     return RiseIn(
-      child: GlassSurface(
-        borderRadius: 24,
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: glass.card,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: glass.border, width: 0.75),
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text(
-              'NASLEDNJI ODSEK',
-              style: AppTypography.heroLabel(glass.sub),
-            ),
-            const SizedBox(height: 12),
             Row(
               children: <Widget>[
                 HighwayBadge(
                   highway: next.highway,
-                  height: 30,
-                  fontSize: 14,
+                  height: 22,
+                  fontSize: 11,
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    next.name,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: glass.text,
-                    ),
-                  ),
+                const SizedBox(width: 8),
+                Text(
+                  'NASLEDNJI ODSEK',
+                  style: AppTypography.heroLabel(glass.sub),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: <Widget>[
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      'čez$etaHint',
-                      style: AppTypography.tabularBody(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: glass.sub,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        next.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 16.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.2,
+                          color: glass.text,
+                        ),
                       ),
-                    ),
-                    Text(
-                      distKmText,
-                      style: AppTypography.approachValue(glass.text),
-                    ),
-                  ],
+                      const SizedBox(height: 4),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: <Widget>[
+                          Text(
+                            distKmText,
+                            style: AppTypography.approachValue(glass.text),
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              etaHint,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.tabularBody(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w500,
+                                color: glass.sub,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(
-                      'Omejitev\n${next.speedLimitKmh} km/h',
-                      textAlign: TextAlign.right,
-                      style: AppTypography.tabularBody(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: glass.sub,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    SpeedLimitSign(
-                      limitKmh: next.speedLimitKmh,
-                      diameter: 46,
-                      borderWidth: 5,
-                      fontSize: 16,
-                    ),
-                  ],
+                const SizedBox(width: 12),
+                SpeedLimitSign(
+                  limitKmh: next.speedLimitKmh,
+                  diameter: 46,
+                  borderWidth: 5,
+                  fontSize: 16,
                 ),
               ],
             ),

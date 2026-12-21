@@ -1,15 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/glass_surface.dart';
 import '../../core/widgets/spring_press.dart';
 
-/// Google Play & App Store Prominent Disclosure screen shown strictly BEFORE
-/// the first OS location permission prompt and before any "Odpri nastavitve"
-/// redirect.
-///
-/// Includes a direct "Preizkusi Demo vožnjo (brez GPS)" escape hatch so store
-/// reviewers (including on Wi-Fi iPads without GPS) can test TEMPO immediately.
+/// Native iOS Prominent Disclosure screen shown strictly BEFORE the first OS
+/// location permission prompt and before any "Odpri nastavitve" redirect.
 class LocationDisclosureScreen extends StatelessWidget {
   const LocationDisclosureScreen({
     super.key,
@@ -24,8 +21,6 @@ class LocationDisclosureScreen extends StatelessWidget {
   final VoidCallback? onCancel;
   final bool forSettings;
 
-  /// Displays the Prominent Disclosure modal strictly before launching OS Settings
-  /// or triggering a location permission prompt from an in-app button.
   static Future<bool> showModal(
     BuildContext context, {
     bool forSettings = false,
@@ -66,16 +61,30 @@ class LocationDisclosureScreen extends StatelessWidget {
     return Material(
       color: glass.bg,
       child: SafeArea(
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
-          child: _DisclosureBody(
-            forSettings: forSettings,
-            showHandle: false,
-            onAcceptLocation: onAcceptLocation,
-            onStartDemoDrive: onStartDemoDrive,
-            onCancel: onCancel,
-          ),
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            return SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(22, 24, 22, 24),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: constraints.maxHeight - 48,
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: <Widget>[
+                    _DisclosureBody(
+                      forSettings: forSettings,
+                      showHandle: false,
+                      onAcceptLocation: onAcceptLocation,
+                      onStartDemoDrive: onStartDemoDrive,
+                      onCancel: onCancel,
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -109,203 +118,168 @@ class _DisclosureBody extends StatelessWidget {
         if (showHandle) ...<Widget>[
           Center(
             child: Container(
-              width: 40,
-              height: 5,
+              width: 38,
+              height: 4.5,
               decoration: BoxDecoration(
-                color: glass.track,
+                color: glass.tert,
                 borderRadius: BorderRadius.circular(999),
               ),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
         ],
-        Row(
-          children: <Widget>[
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(15),
-                border: Border.all(color: glass.border),
-                color: glass.card,
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Image.asset(
-                'assets/images/tempo_logo.png',
-                fit: BoxFit.cover,
-                errorBuilder: (BuildContext _, Object _, StackTrace? _) =>
-                    Icon(
-                  Icons.speed_rounded,
-                  size: 28,
-                  color: safe.base,
-                ),
+        Center(
+          child: Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: glass.border, width: 0.75),
+              color: const Color(0xFF0B0D11),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Image.asset(
+              'assets/images/tempo_logo.png',
+              fit: BoxFit.cover,
+              errorBuilder: (BuildContext _, Object _, StackTrace? _) => Icon(
+                LucideIcons.gauge,
+                size: 30,
+                color: safe.base,
               ),
             ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: safe.soft,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: safe.line),
-                    ),
-                    child: Text(
-                      'TEMPO · 100 % NA NAPRAVI',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.7,
-                        color: safe.text,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    forSettings
-                        ? 'Dovoljenje za natančno lokacijo'
-                        : 'Zakaj TEMPO potrebuje natančno lokacijo?',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.4,
-                      height: 1.15,
-                      color: glass.text,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+          ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
         Text(
-          'TEMPO izračunava povprečno hitrost na slovenskih odsekih sekcijskega merjenja (A1 in A2). Približna lokacija ne zadošča, saj mora aplikacija zaznati točen vstopni portal in smer voznega pasu.',
+          forSettings
+              ? 'Dovoljenje za natančno lokacijo'
+              : 'Natančna lokacija za TEMPO',
+          textAlign: TextAlign.center,
           style: TextStyle(
-            fontSize: 14,
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.4,
+            height: 1.18,
+            color: glass.text,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Za zaznavo vstopa in izstopa na slovenskih odsekih A1 in A2 približna lokacija ne zadošča.',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 13.5,
             height: 1.45,
             color: glass.sub,
           ),
         ),
-        const SizedBox(height: 16),
-        _DisclosurePointCard(
-          icon: Icons.my_location_rounded,
-          accent: safe.base,
-          title: 'Natančen GPS za vstop in smer pasu',
-          description:
-              'Za zanesljivo ločevanje tvojega voznega pasu od nasprotne smeri ter natančen čas vstopa na merjeni odsek potrebujemo natančno lokacijo (Fine / Precise).',
+        const SizedBox(height: 22),
+        Container(
+          decoration: BoxDecoration(
+            color: glass.card,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: glass.border, width: 0.75),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: <Widget>[
+              _DisclosureRow(
+                icon: LucideIcons.navigation,
+                iconBg: glass.blue,
+                title: 'Točen vstopni portal in smer',
+                description: 'Loči tvoj vozni pas od nasprotne smeri avtoceste.',
+              ),
+              Divider(
+                height: 0.5,
+                thickness: 0.5,
+                indent: 58,
+                color: glass.border,
+              ),
+              _DisclosureRow(
+                icon: LucideIcons.play,
+                iconBg: safe.base,
+                title: 'Samo »Med uporabo«',
+                description: 'Ročni način ne potrebuje dovoljenja »Vedno«.',
+              ),
+              Divider(
+                height: 0.5,
+                thickness: 0.5,
+                indent: 58,
+                color: glass.border,
+              ),
+              const _DisclosureRow(
+                icon: LucideIcons.lock,
+                iconBg: Color(0xFF8E8E93),
+                title: '100 % na tvoji napravi',
+                description: 'Brez računa, brez oblaka in brez deljenja podatkov.',
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 10),
-        const _DisclosurePointCard(
-          icon: Icons.play_circle_outline_rounded,
-          accent: GlassThemeTokens.warnAmber,
-          title: 'Ročni način · samo med uporabo',
-          description:
-              'TEMPO v Fazi 1 deluje z dovoljenjem »Med uporabo« in sledi le, ko pred vožnjo ročno zaženeš vožnjo. Ne zahteva dovoljenja »Vedno«.',
-        ),
-        const SizedBox(height: 10),
-        _DisclosurePointCard(
-          icon: Icons.verified_user_outlined,
-          accent: safe.base,
-          title: 'Brez strežnikov, brez računa, brez oglasov',
-          description:
-              'Tvoja lokacija nikoli ne zapusti telefona. Zgodovina odsekov se hrani samo lokalno v napravi in jo lahko kadarkoli izbrišeš.',
-        ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 24),
         SpringPress(
           onTap: onAcceptLocation,
           semanticLabel: forSettings
-              ? 'Razumem, odpri nastavitve lokacije'
-              : 'Razumem, dovoli natančno lokacijo',
+              ? 'Nadaljuj v nastavitve lokacije'
+              : 'Nadaljuj in dovoli lokacijo',
           child: Container(
-            height: 52,
+            height: 50,
             decoration: BoxDecoration(
-              color: glass.text,
-              borderRadius: BorderRadius.circular(999),
+              color: glass.blue,
+              borderRadius: BorderRadius.circular(14),
             ),
             alignment: Alignment.center,
             padding: const EdgeInsets.symmetric(horizontal: 18),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                Icon(
-                  forSettings
-                      ? Icons.settings_rounded
-                      : Icons.gps_fixed_rounded,
-                  size: 18,
-                  color: glass.bg,
-                ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    forSettings
-                        ? 'Razumem · Odpri nastavitve lokacije'
-                        : 'Razumem · Dovoli natančno lokacijo',
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: glass.bg,
-                    ),
-                  ),
-                ),
-              ],
+            child: Text(
+              forSettings
+                  ? 'Nadaljuj v nastavitve lokacije'
+                  : 'Nadaljuj in dovoli lokacijo',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+              ),
             ),
           ),
         ),
         if (onStartDemoDrive != null) ...<Widget>[
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           SpringPress(
             onTap: onStartDemoDrive,
             semanticLabel: 'Preizkusi Demo vožnjo brez GPS',
-            child: GlassSurface(
-              height: 48,
-              borderRadius: 999,
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  Icon(
-                    Icons.route_rounded,
-                    size: 17,
-                    color: glass.text,
+            child: SizedBox(
+              height: 44,
+              child: Center(
+                child: Text(
+                  'Preizkusi Demo vožnjo brez GPS',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: glass.blue,
                   ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      'Preizkusi Demo vožnjo (brez GPS)',
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: glass.text,
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
         ],
         if (onCancel != null) ...<Widget>[
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           SpringPress(
             onTap: onCancel,
-            child: Container(
-              height: 44,
-              alignment: Alignment.center,
-              child: Text(
-                'Prekliči',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: glass.sub,
+            child: SizedBox(
+              height: 42,
+              child: Center(
+                child: Text(
+                  'Prekliči',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                    color: glass.sub,
+                  ),
                 ),
               ),
             ),
@@ -316,39 +290,36 @@ class _DisclosureBody extends StatelessWidget {
   }
 }
 
-class _DisclosurePointCard extends StatelessWidget {
-  const _DisclosurePointCard({
+class _DisclosureRow extends StatelessWidget {
+  const _DisclosureRow({
     required this.icon,
-    required this.accent,
+    required this.iconBg,
     required this.title,
     required this.description,
   });
 
   final IconData icon;
-  final Color accent;
+  final Color iconBg;
   final String title;
   final String description;
 
   @override
   Widget build(BuildContext context) {
     final glass = context.glass;
-    return GlassSurface(
-      borderRadius: 18,
-      blurSigma: 12,
+    return Padding(
       padding: const EdgeInsets.all(14),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Container(
-            width: 34,
-            height: 34,
+            width: 32,
+            height: 32,
             decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: accent.withValues(alpha: 0.35)),
+              color: iconBg,
+              borderRadius: BorderRadius.circular(9),
             ),
             alignment: Alignment.center,
-            child: Icon(icon, size: 18, color: accent),
+            child: Icon(icon, size: 16, color: Colors.white),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -358,17 +329,17 @@ class _DisclosurePointCard extends StatelessWidget {
                 Text(
                   title,
                   style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
                     color: glass.text,
                   ),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 2),
                 Text(
                   description,
                   style: TextStyle(
                     fontSize: 12,
-                    height: 1.4,
+                    height: 1.38,
                     color: glass.sub,
                   ),
                 ),

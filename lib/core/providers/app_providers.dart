@@ -153,13 +153,13 @@ final voiceAlertsEnabledProvider = NotifierProvider<VoiceAlertsNotifier, bool>(
   VoiceAlertsNotifier.new,
 );
 
-/// Active navigation dock tab index (`0`: Vožnja, `1`: Odseki, `2`: Zgodovina).
+/// Active navigation dock tab index (`0`: Vožnja, `1`: Odseki, `2`: Zgodovina, `3`: Nastavitve).
 class ActiveTabNotifier extends Notifier<int> {
   @override
   int build() => 0;
 
   void select(int index) {
-    if (index >= 0 && index <= 2) {
+    if (index >= 0 && index <= 3) {
       state = index;
     }
   }

@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/pacing_calculator.dart';
 
-/// Smart Pacing guidance pill with pulsing red alert halo when over limit
-/// and smooth semantic color transitions (`#10B981` / `#F59E0B` / `#EF4444`).
-class PacingPill extends StatefulWidget {
+/// Clean native iOS pacing & tunnel guidance banner with Lucide icons
+/// (solid iOS red when over limit, calm tinted surface when safe/borderline/tunnel).
+class PacingPill extends StatelessWidget {
   const PacingPill({
     super.key,
     required this.pacing,
@@ -18,170 +19,71 @@ class PacingPill extends StatefulWidget {
   final bool inTunnelDropout;
 
   @override
-  State<PacingPill> createState() => _PacingPillState();
-}
-
-class _PacingPillState extends State<PacingPill>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pulseController;
-
-  @override
-  void initState() {
-    super.initState();
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1600),
-    );
-    if (widget.pacing.isOverLimit) {
-      _pulseController.repeat();
-    }
-  }
-
-  @override
-  void didUpdateWidget(covariant PacingPill oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.pacing.isOverLimit && !_pulseController.isAnimating) {
-      _pulseController.repeat();
-    } else if (!widget.pacing.isOverLimit && _pulseController.isAnimating) {
-      _pulseController.stop();
-      _pulseController.value = 0;
-    }
-  }
-
-  @override
-  void dispose() {
-    _pulseController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final glass = context.glass;
-    final semantic = glass.semantic(widget.status);
-    final disableMotion = MediaQuery.disableAnimationsOf(context);
+    final semantic = glass.semantic(
+      inTunnelDropout ? SpeedStatus.warn : status,
+    );
+    final isSolidOver = !inTunnelDropout && pacing.isOverLimit;
 
     final IconData icon;
     final String text;
 
-    if (widget.pacing.isOverLimit) {
-      icon = Icons.south_rounded;
-      if (widget.pacing.isRecoverable) {
-        text = 'Za varno povprečje vozi ${widget.pacing.targetSpeedKmh} km/h';
-      } else {
-        text = 'Prekoračitev neizogibna · zmanjšaj hitrost';
-      }
-    } else if (widget.status == SpeedStatus.warn) {
-      icon = Icons.speed_rounded;
-      text = 'Na meji omejitve · +${widget.pacing.reserveKmh} km/h rezerve';
+    if (inTunnelDropout) {
+      icon = LucideIcons.mountain;
+      text = 'Predor · ura teče naprej';
+    } else if (pacing.isOverLimit) {
+      icon = LucideIcons.arrowDown;
+      text = pacing.isRecoverable
+          ? 'Za varno povprečje vozi ${pacing.targetSpeedKmh} km/h'
+          : 'Prekoračitev neizogibna · zmanjšaj';
+    } else if (status == SpeedStatus.warn) {
+      icon = LucideIcons.triangleAlert;
+      text = 'Na meji omejitve · +${pacing.reserveKmh} km/h rezerve';
     } else {
-      icon = Icons.check_rounded;
-      text = 'V varnem območju · +${widget.pacing.reserveKmh} km/h rezerve';
+      icon = LucideIcons.circleCheck;
+      text = 'V varnem območju · +${pacing.reserveKmh} km/h rezerve';
     }
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        AnimatedBuilder(
-          animation: _pulseController,
-          builder: (BuildContext context, Widget? child) {
-            final List<BoxShadow> shadows;
-            if (widget.pacing.isOverLimit && !disableMotion) {
-              // Matches @keyframes pulse: 0% 0px alpha 0.5 -> 50% 12px alpha 0 -> 100% 0
-              final v = _pulseController.value;
-              final spread = v < 0.5 ? 12.0 * (v * 2.0) : 0.0;
-              final alpha = v < 0.5 ? 0.5 * (1.0 - v * 2.0) : 0.0;
-              shadows = <BoxShadow>[
-                BoxShadow(
-                  color: GlassThemeTokens.overRed.withValues(alpha: alpha),
-                  spreadRadius: spread,
-                  blurRadius: 0,
-                ),
-              ];
-            } else {
-              shadows = const <BoxShadow>[];
-            }
-            return DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
-                boxShadow: shadows,
+    final Color bgColor = isSolidOver ? semantic.base : semantic.soft;
+    final Color fgColor = isSolidOver ? Colors.white : semantic.text;
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 360),
+      curve: const Cubic(0.32, 0.72, 0.0, 1.0),
+      width: double.infinity,
+      constraints: const BoxConstraints(minHeight: 48),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(icon, size: 17, color: fgColor),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTypography.tabularBody(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: fgColor,
               ),
-              child: child,
-            );
-          },
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 700),
-            curve: Curves.easeOutCubic,
-            width: double.infinity,
-            constraints: const BoxConstraints(minHeight: 52),
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-            decoration: BoxDecoration(
-              color: semantic.soft,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: semantic.line, width: 1.0),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                Icon(icon, size: 18, color: semantic.text),
-                const SizedBox(width: 10),
-                Flexible(
-                  child: Text(
-                    text,
-                    textAlign: TextAlign.center,
-                    style: AppTypography.tabularBody(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: semantic.text,
-                    ),
-                  ),
-                ),
-              ],
             ),
           ),
-        ),
-        AnimatedSize(
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOutCubic,
-          child: widget.inTunnelDropout
-              ? Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: glass.semantic(SpeedStatus.warn).soft,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: glass.semantic(SpeedStatus.warn).line,
-                        width: 1,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Icon(
-                          Icons.sensors_off_rounded,
-                          size: 13,
-                          color: glass.semantic(SpeedStatus.warn).text,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Tunel / čakam GPS · čas teče naprej',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: glass.semantic(SpeedStatus.warn).text,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              : const SizedBox.shrink(),
-        ),
-      ],
+          if (isSolidOver) ...<Widget>[
+            const SizedBox(width: 8),
+            const Icon(
+              LucideIcons.volume2,
+              size: 16,
+              color: Colors.white,
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

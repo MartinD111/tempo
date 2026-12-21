@@ -264,16 +264,13 @@ void main() {
         await tester.pump(const Duration(milliseconds: 250));
 
         // Prominent Disclosure MUST appear before any OS permission request.
-        expect(
-          find.text('Zakaj TEMPO potrebuje natančno lokacijo?'),
-          findsOneWidget,
-        );
-        expect(find.text('Razumem · Dovoli natančno lokacijo'), findsOneWidget);
-        expect(find.text('Preizkusi Demo vožnjo (brez GPS)'), findsOneWidget);
+        expect(find.text('Natančna lokacija za TEMPO'), findsOneWidget);
+        expect(find.text('Nadaljuj in dovoli lokacijo'), findsOneWidget);
+        expect(find.text('Preizkusi Demo vožnjo brez GPS'), findsOneWidget);
         expect(fakeBridge.requestPermissionCalls, 0);
 
         // Reviewer on iPad without GPS taps Demo Drive -> enters app with zero OS permission prompt.
-        final demoButton = find.text('Preizkusi Demo vožnjo (brez GPS)');
+        final demoButton = find.text('Preizkusi Demo vožnjo brez GPS');
         await tester.ensureVisible(demoButton);
         await tester.pump(const Duration(milliseconds: 100));
         await tester.tap(demoButton);
@@ -283,7 +280,7 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 300));
         expect(fakeBridge.requestPermissionCalls, 0);
-        expect(find.text('Demo / GPX'), findsOneWidget);
+        expect(find.text('POVPREČNA HITROST'), findsOneWidget);
 
         // Cleanly stop simulation & dispose Drift stream timer.
         await tester.pumpWidget(const SizedBox.shrink());
@@ -319,16 +316,17 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 400));
 
-        // Verify Drive standby screen in Slovenian with Phase 1 Manual CTA & GPS vs car info
-        expect(find.text('TRENUTNA HITROST'), findsOneWidget);
-        expect(find.text('Začni vožnjo · ročni način'), findsOneWidget);
-        expect(find.text('Zakaj GPS kaže manj kot števec?'), findsOneWidget);
+        // Verify Drive standby screen in Slovenian with new pure-number iOS UI
+        expect(find.text('GPS HITROST'), findsOneWidget);
+        expect(find.text('Začni vožnjo'), findsOneWidget);
+        expect(find.text('Števec ~130 · Zakaj GPS kaže manj?'), findsOneWidget);
         expect(find.text('Vožnja'), findsOneWidget);
         expect(find.text('Odseki'), findsOneWidget);
         expect(find.text('Zgodovina'), findsOneWidget);
+        expect(find.text('Nastavitve'), findsOneWidget);
 
-        // Long-press top-bar GPS pill -> opens release-safe Field Diagnostics console
-        await tester.longPress(find.text('Ročni način'));
+        // Long-press TEMPO title -> opens release-safe Field Diagnostics console
+        await tester.longPress(find.text('TEMPO'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
         expect(find.text('TERENSKA DIAGNOSTIKA · TEMPO'), findsOneWidget);
@@ -336,21 +334,16 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
 
-        // Open Settings sheet
-        await tester.tap(find.bySemanticsLabel('Odpri nastavitve'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 500));
-        expect(find.text('NASTAVITVE · TEMPO'), findsOneWidget);
-        expect(find.text('Preizkusi glasovno opozorilo'), findsOneWidget);
-        await tester.tap(find.bySemanticsLabel('Zapri nastavitve'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 500));
+        // Toggle Light/Dark mode on Drive tab
+        await tester.tap(find.bySemanticsLabel('Preklopi na svetlo temo'));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.bySemanticsLabel('Preklopi na temno temo'), findsOneWidget);
 
         // Switch to Odseki tab
         await tester.tap(find.text('Odseki'));
         await tester.pump(const Duration(milliseconds: 400));
         expect(
-          find.text('Sekcijsko merjenje hitrosti na slovenskih avtocestah'),
+          find.text('Uradna sekcijska merjenja DARS v Sloveniji'),
           findsOneWidget,
         );
         expect(find.text('A1'), findsWidgets);
@@ -361,10 +354,12 @@ void main() {
         expect(find.text('Shranjeno samo v tej napravi'), findsOneWidget);
         expect(find.text('Zgodovina je prazna'), findsOneWidget);
 
-        // Toggle Light/Dark mode
-        await tester.tap(find.bySemanticsLabel('Preklopi na svetlo temo'));
+        // Switch to Nastavitve tab (4th tab, simplified iOS InsetGrouped)
+        await tester.tap(find.text('Nastavitve'));
         await tester.pump(const Duration(milliseconds: 400));
-        expect(find.bySemanticsLabel('Preklopi na temno temo'), findsOneWidget);
+        expect(find.text('SLEDENJE'), findsOneWidget);
+        expect(find.text('ZVOK'), findsOneWidget);
+        expect(find.text('Preizkusi zvok'), findsOneWidget);
 
         // Cleanly dispose widget tree & Drift zero-duration stream timer.
         await tester.pumpWidget(const SizedBox.shrink());

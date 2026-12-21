@@ -77,32 +77,31 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
     if t.phase == "active" || t.phase == "completed" {
       let sectionTitle = "\(t.sectionHighway) \(t.sectionName)".trimmingCharacters(in: .whitespaces)
       let avgTitle = t.phase == "completed" ? "Končno povprečje" : "Povprečna hitrost"
-      let speedDetail = "\(t.averageSpeedKmh) km/h (omejitev \(t.speedLimitKmh) km/h)"
+      let speedDetail = "\(t.averageSpeedKmh) / \(t.speedLimitKmh) km/h"
       let currentDetail = t.inTunnel
-        ? "Tunel · čakam GPS (čas teče)"
+        ? "Predor · ura teče naprej"
         : "\(t.currentSpeedKmh) km/h"
       let remDetail = "\(t.remainingKmText) · \(t.remainingTimeText)"
 
       return [
-        CPInformationItem(title: "Odsek", detail: sectionTitle),
         CPInformationItem(title: avgTitle, detail: speedDetail),
         CPInformationItem(title: "Priporočilo", detail: t.pacingLabel),
-        CPInformationItem(title: "Trenutna hitrost", detail: currentDetail),
+        CPInformationItem(title: "Odsek", detail: sectionTitle),
+        CPInformationItem(title: "Trenutna GPS", detail: currentDetail),
         CPInformationItem(title: "Preostalo", detail: remDetail),
       ]
     } else {
       let nextDetail: String
       if !t.sectionName.isEmpty {
-        nextDetail = "\(t.sectionHighway) \(t.sectionName) (\(t.approachText), \(t.speedLimitKmh) km/h)"
+        nextDetail = "\(t.sectionHighway) \(t.sectionName) · \(t.speedLimitKmh) km/h"
       } else {
         nextDetail = "Ni aktivnega odseka"
       }
 
       return [
-        CPInformationItem(title: "Stanje", detail: "Pripravljenost"),
-        CPInformationItem(title: "Trenutna hitrost", detail: "\(t.currentSpeedKmh) km/h"),
+        CPInformationItem(title: "GPS hitrost", detail: "\(t.currentSpeedKmh) km/h"),
         CPInformationItem(title: "Naslednji odsek", detail: nextDetail),
-        CPInformationItem(title: "GPS", detail: t.gpsLabel),
+        CPInformationItem(title: "Stanje", detail: t.gpsLabel),
       ]
     }
   }

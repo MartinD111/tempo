@@ -1,15 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/slovenian_formatters.dart';
+import '../../core/widgets/automotive_badges.dart';
 import '../../core/widgets/glass_surface.dart';
 import '../../core/widgets/spring_press.dart';
 import '../../data/database/app_database.dart';
 
-/// `Zgodovina` tab persisting all completed sections locally via Drift SQLite,
-/// supporting swipe-to-delete, single delete button, and confirmation sheet for `Počisti vse`.
+/// Native iOS `Zgodovina` tab persisting completed sections locally via Drift SQLite,
+/// featuring a divided 3-metric summary strip and InsetGrouped swipe-to-delete list.
 class HistoryScreen extends ConsumerWidget {
   const HistoryScreen({super.key});
 
@@ -21,10 +23,10 @@ class HistoryScreen extends ConsumerWidget {
 
     return RiseIn(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
         child: historyAsync.when(
           loading: () => Center(
-            child: CircularProgressIndicator(color: glass.sub),
+            child: CircularProgressIndicator(color: glass.blue),
           ),
           error: (Object _, StackTrace _) => Center(
             child: Text(
@@ -36,191 +38,220 @@ class HistoryScreen extends ConsumerWidget {
             final total = records.length;
             final okCount = records
                 .where(
-                  (SectionRecord r) => r.averageSpeedKmh.round() <= r.speedLimitKmh,
+                  (SectionRecord r) =>
+                      r.averageSpeedKmh.round() <= r.speedLimitKmh,
                 )
                 .length;
             final overCount = total - okCount;
             final pctText =
                 total > 0 ? '${((okCount / total) * 100).round()} %' : '–';
+            final safe = glass.semantic(SpeedStatus.safe);
+            final over = glass.semantic(SpeedStatus.over);
 
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                // Header + Clear all button
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: <Widget>[
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            'Zgodovina',
-                            style: AppTypography.screenTitle(glass.text),
-                          ),
-                          const SizedBox(height: 8),
-                          GlassSurface(
-                            height: 26,
-                            borderRadius: 999,
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: <Widget>[
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              'Zgodovina',
+                              style: AppTypography.screenTitle(glass.text),
+                            ),
+                            const SizedBox(height: 2),
+                            Row(
                               children: <Widget>[
                                 Icon(
-                                  Icons.lock_outline_rounded,
-                                  size: 12,
+                                  LucideIcons.lock,
+                                  size: 11.5,
                                   color: glass.sub,
                                 ),
-                                const SizedBox(width: 6),
+                                const SizedBox(width: 5),
                                 Flexible(
                                   child: Text(
                                     'Shranjeno samo v tej napravi',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w600,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w500,
                                       color: glass.sub,
                                     ),
                                   ),
                                 ),
                               ],
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    SpringPress(
-                      onTap: total == 0
-                          ? null
-                          : () => _showClearConfirmation(
-                                context,
-                                onConfirm: repo.clearAll,
-                              ),
-                      semanticLabel: 'Počisti vso zgodovino',
-                      child: Opacity(
-                        opacity: total == 0 ? 0.45 : 1.0,
-                        child: GlassSurface(
-                          height: 44,
-                          borderRadius: 999,
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              Icon(
-                                Icons.delete_outline_rounded,
-                                size: 16,
-                                color: glass.text,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                'Počisti vse',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: glass.text,
+                      const SizedBox(width: 10),
+                      SpringPress(
+                        onTap: total == 0
+                            ? null
+                            : () => _showClearConfirmation(
+                                  context,
+                                  onConfirm: repo.clearAll,
                                 ),
+                        semanticLabel: 'Počisti vso zgodovino',
+                        child: Opacity(
+                          opacity: total == 0 ? 0.38 : 1.0,
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Text(
+                              'Počisti vse',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: over.text,
                               ),
-                            ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 14),
-                // 3 KPI summary cards
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: _KpiCard(
-                        value: '$total',
-                        label: 'Skupaj odsekov',
-                        valueColor: glass.text,
-                      ),
+                // Compact 3-metric divided summary strip
+                Container(
+                  decoration: BoxDecoration(
+                    color: glass.card,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: glass.border, width: 0.75),
+                  ),
+                  child: IntrinsicHeight(
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: _SummaryMetric(
+                            value: '$total',
+                            label: 'Odseki',
+                            color: glass.text,
+                          ),
+                        ),
+                        VerticalDivider(
+                          width: 0.5,
+                          thickness: 0.5,
+                          color: glass.border,
+                        ),
+                        Expanded(
+                          child: _SummaryMetric(
+                            value: pctText,
+                            label: 'V omejitvi',
+                            color: safe.text,
+                          ),
+                        ),
+                        VerticalDivider(
+                          width: 0.5,
+                          thickness: 0.5,
+                          color: glass.border,
+                        ),
+                        Expanded(
+                          child: _SummaryMetric(
+                            value: '$overCount',
+                            label: 'Nad mejo',
+                            color: over.text,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _KpiCard(
-                        value: pctText,
-                        label: 'V okviru omejitve',
-                        valueColor: glass.semantic(SpeedStatus.safe).text,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _KpiCard(
-                        value: '$overCount',
-                        label: 'Prekoračitve',
-                        valueColor: glass.semantic(SpeedStatus.over).text,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
                 const SizedBox(height: 14),
-                // Empty state or scrollable swipe-to-delete list
                 Expanded(
                   child: records.isEmpty
                       ? Center(
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: <Widget>[
+                              Icon(
+                                LucideIcons.clock,
+                                size: 32,
+                                color: glass.tert,
+                              ),
+                              const SizedBox(height: 10),
                               Text(
                                 'Zgodovina je prazna',
                                 style: TextStyle(
                                   fontSize: 16,
-                                  fontWeight: FontWeight.w700,
+                                  fontWeight: FontWeight.w600,
                                   color: glass.text,
                                 ),
                               ),
-                              const SizedBox(height: 6),
+                              const SizedBox(height: 4),
                               Text(
                                 'Prevoženi odseki se shranijo samo v tej napravi.',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
-                                  fontSize: 13,
+                                  fontSize: 12.5,
                                   color: glass.sub,
                                 ),
                               ),
                             ],
                           ),
                         )
-                      : ListView.separated(
+                      : ListView(
                           physics: const BouncingScrollPhysics(),
                           padding: const EdgeInsets.only(bottom: 16),
-                          itemCount: records.length,
-                          separatorBuilder: (BuildContext _, int _) =>
-                              const SizedBox(height: 10),
-                          itemBuilder: (BuildContext context, int index) {
-                            final item = records[index];
-                            return Dismissible(
-                              key: ValueKey<int>(item.id),
-                              direction: DismissDirection.endToStart,
-                              onDismissed: (_) => repo.deleteById(item.id),
-                              background: Container(
-                                alignment: Alignment.centerRight,
-                                padding: const EdgeInsets.only(right: 20),
-                                decoration: BoxDecoration(
-                                  color: glass.semantic(SpeedStatus.over).soft,
-                                  borderRadius: BorderRadius.circular(22),
-                                  border: Border.all(
-                                    color:
-                                        glass.semantic(SpeedStatus.over).line,
-                                  ),
-                                ),
-                                child: Icon(
-                                  Icons.delete_outline_rounded,
-                                  color: glass.semantic(SpeedStatus.over).text,
+                          children: <Widget>[
+                            Container(
+                              decoration: BoxDecoration(
+                                color: glass.card,
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: glass.border,
+                                  width: 0.75,
                                 ),
                               ),
-                              child: _HistoryRowCard(
-                                record: item,
-                                onDelete: () => repo.deleteById(item.id),
+                              clipBehavior: Clip.antiAlias,
+                              child: Column(
+                                children: List<Widget>.generate(
+                                  records.length,
+                                  (int idx) {
+                                    final item = records[idx];
+                                    return Column(
+                                      children: <Widget>[
+                                        if (idx > 0)
+                                          Divider(
+                                            height: 0.5,
+                                            thickness: 0.5,
+                                            indent: 54,
+                                            color: glass.border,
+                                          ),
+                                        Dismissible(
+                                          key: ValueKey<int>(item.id),
+                                          direction:
+                                              DismissDirection.endToStart,
+                                          onDismissed: (_) =>
+                                              repo.deleteById(item.id),
+                                          background: Container(
+                                            alignment: Alignment.centerRight,
+                                            padding: const EdgeInsets.only(
+                                              right: 20,
+                                            ),
+                                            color: over.base,
+                                            child: const Icon(
+                                              LucideIcons.trash2,
+                                              size: 18,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                          child: _HistoryRow(record: item),
+                                        ),
+                                      ],
+                                    );
+                                  },
+                                ),
                               ),
-                            );
-                          },
+                            ),
+                          ],
                         ),
                 ),
               ],
@@ -256,10 +287,10 @@ class HistoryScreen extends ConsumerWidget {
               children: <Widget>[
                 Center(
                   child: Container(
-                    width: 40,
-                    height: 5,
+                    width: 38,
+                    height: 4.5,
                     decoration: BoxDecoration(
-                      color: glass.track,
+                      color: glass.tert,
                       borderRadius: BorderRadius.circular(999),
                     ),
                   ),
@@ -268,8 +299,8 @@ class HistoryScreen extends ConsumerWidget {
                 Text(
                   'Počisti vso zgodovino?',
                   style: TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
                     color: glass.text,
                   ),
                 ),
@@ -287,16 +318,15 @@ class HistoryScreen extends ConsumerWidget {
                         child: Container(
                           height: 48,
                           decoration: BoxDecoration(
-                            color: glass.card,
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: glass.border),
+                            color: glass.surface2,
+                            borderRadius: BorderRadius.circular(14),
                           ),
                           alignment: Alignment.center,
                           child: Text(
                             'Prekliči',
                             style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w600,
                               color: glass.text,
                             ),
                           ),
@@ -314,14 +344,14 @@ class HistoryScreen extends ConsumerWidget {
                           height: 48,
                           decoration: BoxDecoration(
                             color: overSem.base,
-                            borderRadius: BorderRadius.circular(999),
+                            borderRadius: BorderRadius.circular(14),
                           ),
                           alignment: Alignment.center,
                           child: const Text(
                             'Počisti vse',
                             style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w600,
                               color: Colors.white,
                             ),
                           ),
@@ -339,27 +369,26 @@ class HistoryScreen extends ConsumerWidget {
   }
 }
 
-class _KpiCard extends StatelessWidget {
-  const _KpiCard({
+class _SummaryMetric extends StatelessWidget {
+  const _SummaryMetric({
     required this.value,
     required this.label,
-    required this.valueColor,
+    required this.color,
   });
 
   final String value;
   final String label;
-  final Color valueColor;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
     final glass = context.glass;
-    return GlassSurface(
-      borderRadius: 18,
-      padding: const EdgeInsets.all(12),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Text(value, style: AppTypography.kpiValue(valueColor)),
+          Text(value, style: AppTypography.kpiValue(color)),
           const SizedBox(height: 2),
           Text(
             label,
@@ -367,7 +396,7 @@ class _KpiCard extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 11,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
               color: glass.sub,
             ),
           ),
@@ -377,14 +406,10 @@ class _KpiCard extends StatelessWidget {
   }
 }
 
-class _HistoryRowCard extends StatelessWidget {
-  const _HistoryRowCard({
-    required this.record,
-    required this.onDelete,
-  });
+class _HistoryRow extends StatelessWidget {
+  const _HistoryRow({required this.record});
 
   final SectionRecord record;
-  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -394,96 +419,77 @@ class _HistoryRowCard extends StatelessWidget {
     final sem = glass.semantic(ok ? SpeedStatus.safe : SpeedStatus.over);
     final when = SlovenianFormatters.historyTimestamp(record.completedAt);
 
-    return GlassSurface(
-      borderRadius: 22,
-      padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 52),
-        child: Row(
-          children: <Widget>[
-            Container(
-              width: 10,
-              height: 10,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: sem.base,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  Text(
-                    '${record.highway} ${record.sectionName}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: glass.text,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text.rich(
-                    TextSpan(
-                      style: AppTypography.tabularBody(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w400,
-                        color: glass.sub,
-                      ),
-                      children: <InlineSpan>[
-                        TextSpan(text: '$when · '),
-                        TextSpan(
-                          text: ok ? 'V okviru omejitve' : 'Prekoračitev',
-                          style: TextStyle(
-                            color: sem.text,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              mainAxisAlignment: MainAxisAlignment.center,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: <Widget>[
+          HighwayBadge(
+            highway: record.highway,
+            height: 24,
+            fontSize: 11,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  '$avgRounded',
-                  style: AppTypography.historyAvg(sem.text),
+                  record.sectionName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: glass.text,
+                  ),
                 ),
+                const SizedBox(height: 2),
                 Text(
-                  'od ${record.speedLimitKmh} km/h',
-                  style: AppTypography.tabularBody(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w400,
+                  when,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
                     color: glass.sub,
                   ),
                 ),
               ],
             ),
-            SpringPress(
-              onTap: onDelete,
-              semanticLabel: 'Izbriši vnos ${record.sectionName}',
-              child: SizedBox(
-                width: 44,
-                height: 44,
-                child: Icon(
-                  Icons.close_rounded,
-                  size: 18,
-                  color: glass.sub,
+          ),
+          const SizedBox(width: 10),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: <Widget>[
+              Text.rich(
+                TextSpan(
+                  children: <InlineSpan>[
+                    TextSpan(
+                      text: '$avgRounded',
+                      style: AppTypography.historyAvg(sem.text),
+                    ),
+                    TextSpan(
+                      text: ' / ${record.speedLimitKmh}',
+                      style: AppTypography.tabularBody(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: glass.sub,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-          ],
-        ),
+              const SizedBox(height: 1),
+              Text(
+                ok ? 'V omejitvi' : 'Prekoračitev',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                  color: sem.text,
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
