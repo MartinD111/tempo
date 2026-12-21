@@ -1,0 +1,43 @@
+name: sekcijsko_merjenje
+description: "TEMPO — Sekcijsko merjenje hitrosti na slovenskih avtocestah. 100 % brez povezave, nativno GPS/Audio jedro, Android Auto in Apple CarPlay."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  flutter_riverpod: ^3.5.0
+  drift: ^2.36.0
+  drift_flutter: ^0.3.1
+  wakelock_plus: ^1.8.2
+  shared_preferences: ^2.5.6
+  path_provider: ^2.1.6
+  path: ^1.9.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  drift_dev: ^2.36.0
+  build_runner: ^2.15.1
+  flutter_launcher_icons: ^0.14.4
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/data/slovenia_sections.json
+    - assets/images/tempo_logo.png
+    - assets/gpx/a1_logatec_vrhnika_130kmh.gpx
+    - assets/gpx/a1_podmilj_locica_100kmh.gpx
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  remove_alpha_ios: true
+  image_path: "assets/images/tempo_logo.png"
+  adaptive_icon_background: "#06080B"
+  adaptive_icon_foreground: "assets/images/tempo_logo.png"

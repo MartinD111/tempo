@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Apple CarPlay Driving Task template entitlement (requires Apple approval for App Store) -->
+	<key>com.apple.developer.carplay-driving-task</key>
+	<true/>
+	<!-- Time Sensitive notifications to break through iOS Driving Focus -->
+	<key>com.apple.developer.usernotifications.time-sensitive</key>
+	<true/>
+</dict>
+</plist>
