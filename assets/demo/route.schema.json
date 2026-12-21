@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Tempo fictional directional section",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version","fictional","id","polyline","entry","exit","lengthMeters","limitKmh","unambiguous"],
+  "properties": {
+    "version": {"const": 1},
+    "fictional": {"const": true},
+    "id": {"type": "string", "minLength": 1},
+    "polyline": {"type": "array", "minItems": 2, "items": {"$ref": "#/$defs/point"}},
+    "entry": {"$ref": "#/$defs/line"},
+    "exit": {"$ref": "#/$defs/line"},
+    "lengthMeters": {"type": "number", "exclusiveMinimum": 0},
+    "limitKmh": {"type": ["number","null"], "exclusiveMinimum": 0},
+    "unambiguous": {"type": "boolean"}
+  },
+  "$defs": {
+    "point": {
+      "type": "array", "minItems": 2, "maxItems": 2,
+      "prefixItems": [
+        {"type": "number", "minimum": -90, "maximum": 90},
+        {"type": "number", "minimum": -180, "maximum": 180}
+      ]
+    },
+    "line": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"$ref": "#/$defs/point"}}
+  }
+}
