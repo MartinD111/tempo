@@ -1,0 +1,1 @@
+Read /Volumes/PortableSSD/EXFAT-DEV-PLAYBOOK.md first. Develop in /Volumes/TempoDev/Tempo on the mounted APFS image. Transfer source through Git and regenerate builds. Unmount TempoDev before ejecting PortableSSD. Read tasks/context.md and tasks/blockers.md. Use ~/flutter-3.44/bin/flutter.

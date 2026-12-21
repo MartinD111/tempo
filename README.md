@@ -1,17 +1,37 @@
-# sekcijsko_merjenje
+# Tempo
 
-A new Flutter project.
+Internal Flutter app for iOS 17+ and Android 10+. Use **Demo drive** (Slovenian **Demo vožnja**) on the first screen to play a fictional GPS route offline. The demo never prompts for location or sends system alerts. End it to return to setup. If automatic testing is armed, turn it off first.
 
-## Getting Started
+**Start drive** shows a disclosure and requests precise foreground access. The current build shows GPS speed only. No road has passed the verification gate. It cannot certify a real section result. Stop in the app or via the Android notification. End the drive before changing settings. Follow posted signs, temporary restrictions and road conditions.
 
-This project is a starting point for a Flutter application.
+## Local development
 
-A few resources to get you started if this is your first Flutter project:
+Use the existing project and app identifiers. The name on both phones is Tempo. The earlier product name remains in the historical [source specification](docs/PACE_Dovoljenja_2026-12-21.md). Work locally without publishing or changing signing credentials.
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+On this Mac attach the sparse bundle only if TempoDev is not already mounted. Keep Android emulation off this Mac. Run builds sequentially.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```sh
+hdiutil attach /Volumes/PortableSSD/AMSSolutions/Tempo/TempoDev.sparsebundle
+cd /Volumes/TempoDev/Tempo
+export PATH="$HOME/flutter-3.44/bin:$PATH"
+export GRADLE_USER_HOME=/Volumes/TempoDev/gradle
+export TMPDIR=/Volumes/TempoDev/tmp
+mkdir -p "$TMPDIR"
+flutter pub get
+flutter analyze
+flutter test --concurrency=1 --coverage
+flutter build ios --debug --no-codesign
+flutter build apk --debug
+(cd android && ./gradlew :app:testDebugUnitTest :app:processReleaseMainManifest --max-workers=1)
+```
+
+For a provisioned test phone use `flutter run -d <device-id>`. Keep the Mac connected until the debug session stops. Use an independently signed build for actual cold-start measurements. Never distribute the existing Android debug-signed configuration. Use Git to transfer source and regenerate outputs. Close tools using TempoDev and eject it before ejecting PortableSSD.
+
+## Internal controls
+
+- Settings switches language and theme. Alerts require a separate user action. Try speech only while parked. Focus, notification channels and calls can prevent delivery.
+- Debug only. Long-press **TEMPO** for the last 200 in-memory diagnostics. Copy exports a sanitized summary to the OS clipboard. Clear removes the event log. It does not erase existing clipboard copies.
+- To test a background warning, enable alerts, start a manual drive while parked and long-press **TEMPO**. Choose **DEMO · Test background warning** and switch apps or lock within 60 seconds. A fresh, non-replayed native event while hidden triggers a separate fictional replay and one labeled notification attempt. Inspect the log after returning. No measurements from this replay enter the live display.
+- Automatic wake experiments are debug-only. Use Settings while parked, grant precise access and explicitly opt in to background access. If Android opens Settings, grant access and deliberately enable again. There is no guarantee after force quit.
+
+See the [design decisions](docs/architecture.md), [device matrix](docs/device-tests.md) and [review checklist](docs/store-review.md).

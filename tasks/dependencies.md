@@ -1,0 +1,2 @@
+# Dependencies
+Flutter 3.44.9, Dart 3.12.2 and SDK localizations. Pin shared_preferences 2.5.6 (Flutter BSD-style license), lucide_icons_flutter 4.0.5 (MIT package) and preserve notices. The native Android dependency remains Play services location 21.3.0. Check release terms and bundled font notices before submission. No new tracking vendor or paid license. See pubspec.lock for transitive packages. Gradle wrapper 9.1.0, AGP 9.0.1, JDK 17 for Gradle.

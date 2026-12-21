@@ -1,0 +1,50 @@
+# Field validation
+
+No physical results are claimed. Use a passenger to collect observations. Simulate all speeding. Do not edit the production catalog to make a demonstration work.
+
+| Test group | Versions | Owner / state |
+| --- | --- | --- |
+| iPhone | 17, 18, 26, 27 | Mac / untested on hardware |
+| iPad without reliable location | 17+ | Demo and accessibility pending |
+| Pixel | Android 10/11, 12/13, 14/15, 16, 17 | Android host / pending |
+| Samsung | Android 13 through 17 | Android host / pending |
+| Xiaomi | Android 13 through 17, aggressive power saving | Android host / pending |
+| No Play services | Android 10+ | Confirm unsupported state and demo |
+
+For each row compare debug with a locally signed manual release. Run automatic cases on the internal build only. Record actual sample cadence. Never infer alert delivery from permissions, an enabled switch, service status or later replay.
+
+1. Clean install. Try Demo before any prompt. Deny precise location, grant once, downgrade accuracy, revoke during a drive, return from Settings, then opt out. Confirm no loops, no history and no orphan service. Deny alerts separately.
+2. While parked start a manual drive. Lock, switch to Maps, play Spotify, initiate a call, connect Bluetooth, test Focus and disabled channels. Test speech separately. Use the README background probe to time a labeled local notification. Stop from the app and Android notification separately.
+3. Exercise motion, significant changes, 200 m exit and eligible approach regions separately. Check after 24 and 72 hours idle without opening the app first. Compare a warm engine, OS termination, user termination, Android Force Stop, reboot, iOS first unlock, airplane mode and low power. Confirm that reboot does not start a drive.
+4. Replay `assets/demo/drive.gpx` through the Dart tests. Use the same waypoints in Xcode and on the Android test host. The live catalog stays empty, so OS simulation verifies capture only. Check wrong direction, parallel roads, missed entry, early exit, consecutive sections, congestion and tunnels against an independent timestamp reference.
+5. Log mode, hardware, OS, build, idle duration, trigger time, first usable fix latency, signed entry error, missed events, false wakes, notification delay, speech outcome and battery percentage per hour versus a control run. No coordinates or identifiers. A missing entry or exit must never give a final average.
+
+## Isolated iOS simulator probe
+
+This is a test-only target on a disposable device. Grant only simulated while-in-use location. It rejects hardware and does not request permissions. For live testing use the normal app. Use an external simulator set and remove it after testing.
+
+```sh
+flutter build ios --simulator --debug --dart-define=TEMPO_SIMULATOR_TEST=true -t integration_test/ios_location.dart
+simulator() { xcrun simctl --set /Volumes/TempoDev/Simulators "$@"; }
+id=$(simulator create 'Tempo External' com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro com.apple.CoreSimulator.SimRuntime.iOS-26-5)
+simulator boot "$id"
+simulator bootstatus "$id" -b
+app=si.sekcijsko.sekcijskoMerjenje
+simulator install "$id" build/ios/iphonesimulator/Runner.app
+simulator privacy "$id" grant location "$app"
+simulator location "$id" start --speed=20 --interval=1 0,-150.0026979648 0,-149.9743693342
+simulator launch "$id" "$app"
+result="$(simulator get_app_container "$id" "$app" data)/tmp/tempo-smoke.txt"
+for attempt in {1..60}; do grep -qs READY "$result" && break; sleep 1; done
+if grep -qs READY "$result"; then
+  simulator launch "$id" com.apple.Preferences
+  for attempt in {1..45}; do grep -qE 'PASS|FAIL' "$result" && break; sleep 1; done
+fi
+cat "$result"
+grep -q '^PASS ' "$result" || echo 'Probe failed or incomplete'
+simulator shutdown "$id"
+simulator delete "$id"
+flutter build ios --debug --no-codesign -t lib/main.dart
+```
+
+On an iOS test Mac with a compatible device, use `xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner -destination 'platform=iOS,id=<device-id>'`. The current Mac is dedicated to iOS device testing. On the Android host use `flutter run --release -d <device-id>` and test Android 17 separately.
