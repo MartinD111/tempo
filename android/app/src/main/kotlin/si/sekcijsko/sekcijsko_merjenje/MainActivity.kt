@@ -119,8 +119,8 @@ class MainActivity : FlutterActivity() {
                     result.success(NativeLocationDispatcher.isRunning)
                 }
                 "speakAlert" -> {
-                    val text = call.argument<String>("text") ?: ""
-                    val ok = audioAlerts?.speak(text) ?: false
+                    val kind = call.argument<String>("kind") ?: "enter"
+                    val ok = audioAlerts?.playAlert(kind) ?: false
                     result.success(ok)
                 }
                 "openAppSettings" -> {

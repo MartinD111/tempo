@@ -32,6 +32,8 @@ flutter:
   assets:
     - assets/data/slovenia_sections.json
     - assets/images/tempo_logo.png
+    - assets/images/tempo_logo_dark.png
+    - assets/images/tempo_logo_light.png
     - assets/gpx/a1_logatec_vrhnika_130kmh.gpx
     - assets/gpx/a1_podmilj_locica_100kmh.gpx
 

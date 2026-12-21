@@ -86,11 +86,13 @@ class NativeEngineBridge {
     }
   }
 
-  /// Speaks a Slovenian automotive voice alert using transient audio ducking
-  /// so Spotify dips cleanly without breaking Google Maps navigation prompts.
+  /// Plays a brief synthesized sound notification chime using transient audio
+  /// ducking so Spotify dips cleanly without breaking Google Maps navigation.
+  /// Supported [kind] values: `enter`, `warning`, `exit`, `test`.
   Future<bool> speakAlert(
     String text, {
     bool timeSensitive = false,
+    String kind = 'enter',
   }) async {
     try {
       final ok = await _methodChannel.invokeMethod<bool>(
@@ -98,6 +100,7 @@ class NativeEngineBridge {
         <String, dynamic>{
           'text': text,
           'timeSensitive': timeSensitive,
+          'kind': kind,
         },
       );
       return ok ?? false;

@@ -89,6 +89,32 @@ final isDarkModeProvider = NotifierProvider<ThemeModeNotifier, bool>(
   ThemeModeNotifier.new,
 );
 
+/// Tracks whether the user has completed the first-launch Welcome screen.
+class OnboardingSeenNotifier extends Notifier<bool> {
+  @override
+  bool build() {
+    _hydrate();
+    return true; // Avoids flashing WelcomeScreen for returning users.
+  }
+
+  Future<void> _hydrate() async {
+    final seen =
+        await ref.read(preferencesServiceProvider).loadOnboardingSeen();
+    if (ref.mounted) {
+      state = seen;
+    }
+  }
+
+  Future<void> markSeen() async {
+    state = true;
+    await ref.read(preferencesServiceProvider).saveOnboardingSeen(true);
+  }
+}
+
+final onboardingSeenProvider = NotifierProvider<OnboardingSeenNotifier, bool>(
+  OnboardingSeenNotifier.new,
+);
+
 /// Tracks whether the user has seen & accepted TEMPO's Prominent Disclosure
 /// before any OS location permission prompt (Google Play requirement).
 class DisclosureAcceptedNotifier extends Notifier<bool> {

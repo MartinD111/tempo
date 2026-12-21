@@ -91,10 +91,11 @@ class DriveScreen extends ConsumerWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: <Widget>[
+                // Top spacer to visually center the speedometer in the free space
+                const SizedBox(height: 6),
                 Column(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    const SizedBox(height: 6),
                     // Precision speedometer ring
                     SpeedometerRing(
                       ringFraction: drive.ringFraction,
@@ -168,24 +169,26 @@ class DriveScreen extends ConsumerWidget {
                     ],
                   ],
                 ),
-                const SizedBox(height: 12),
                 // Lower widget stack morphing smoothly between Standby & Active details
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 420),
-                  switchInCurve: const Cubic(0.32, 0.72, 0.0, 1.0),
-                  switchOutCurve: Curves.easeOutCubic,
-                  child: drive.isActive && activeSec != null
-                      ? _ActiveDetailsGroup(
-                          key: ValueKey<String>('details_${activeSec.id}'),
-                          drive: drive,
-                          section: activeSec,
-                        )
-                      : _StandbyWidgetsGroup(
-                          key: const ValueKey<String>('standby_group'),
-                          drive: drive,
-                          onToggleManual: () =>
-                              _handleManualToggle(context, ref, drive),
-                        ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 420),
+                    switchInCurve: const Cubic(0.32, 0.72, 0.0, 1.0),
+                    switchOutCurve: Curves.easeOutCubic,
+                    child: drive.isActive && activeSec != null
+                        ? _ActiveDetailsGroup(
+                            key: ValueKey<String>('details_${activeSec.id}'),
+                            drive: drive,
+                            section: activeSec,
+                          )
+                        : _StandbyWidgetsGroup(
+                            key: const ValueKey<String>('standby_group'),
+                            drive: drive,
+                            onToggleManual: () =>
+                                _handleManualToggle(context, ref, drive),
+                          ),
+                  ),
                 ),
               ],
             ),

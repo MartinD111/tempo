@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/glass_surface.dart';
 import '../../core/widgets/spring_press.dart';
+import '../../core/widgets/tempo_logo.dart';
 
 /// Native iOS Prominent Disclosure screen shown strictly BEFORE the first OS
 /// location permission prompt and before any "Odpri nastavitve" redirect.
@@ -128,25 +129,10 @@ class _DisclosureBody extends StatelessWidget {
           ),
           const SizedBox(height: 18),
         ],
-        Center(
-          child: Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: glass.border, width: 0.75),
-              color: const Color(0xFF0B0D11),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Image.asset(
-              'assets/images/tempo_logo.png',
-              fit: BoxFit.cover,
-              errorBuilder: (BuildContext _, Object _, StackTrace? _) => Icon(
-                LucideIcons.gauge,
-                size: 30,
-                color: safe.base,
-              ),
-            ),
+        const Center(
+          child: TempoLogo(
+            size: 68,
+            borderRadius: 18,
           ),
         ),
         const SizedBox(height: 16),

@@ -12,6 +12,7 @@ import '../drive/state/drive_controller.dart';
 import '../drive/widgets/completed_section_sheet.dart';
 import '../history/history_screen.dart';
 import '../onboarding/location_disclosure_screen.dart';
+import '../onboarding/welcome_screen.dart';
 import '../sections/sections_screen.dart';
 import '../settings/settings_sheet.dart';
 import 'widgets/ambient_glow.dart';
@@ -71,12 +72,23 @@ class _AppShellState extends ConsumerState<AppShell>
     );
   }
 
+  void _startDemoBypass() {
+    setState(() => _demoSessionBypass = true);
+    unawaited(
+      ref.read(driveControllerProvider.notifier).startSectionSimulation(
+            sectionId: 'a1-podmilj-locica-mb',
+            speedKmh: 96.0,
+          ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final glass = context.glass;
     final activeTab = ref.watch(activeTabProvider);
     final isDarkMode = ref.watch(isDarkModeProvider);
     final voiceEnabled = ref.watch(voiceAlertsEnabledProvider);
+    final onboardingSeen = ref.watch(onboardingSeenProvider);
     final disclosureAccepted = ref.watch(disclosureAcceptedProvider);
     final driveState = ref.watch(driveControllerProvider);
 
@@ -85,7 +97,11 @@ class _AppShellState extends ConsumerState<AppShell>
     });
 
     final bottomSafe = MediaQuery.paddingOf(context).bottom;
-    final showDisclosureGate = !disclosureAccepted && !_demoSessionBypass;
+    final showWelcomeGate =
+        !onboardingSeen && !disclosureAccepted && !_demoSessionBypass;
+    final showDisclosureGate =
+        !disclosureAccepted && !_demoSessionBypass && !showWelcomeGate;
+    final showOnboardingOverlay = showWelcomeGate || showDisclosureGate;
     final activeSec =
         driveState.isActive ? (driveState.activeSection ?? driveState.completedSummary?.section) : null;
 
@@ -103,10 +119,12 @@ class _AppShellState extends ConsumerState<AppShell>
                 isStandby: driveState.isStandby,
               ),
 
-            // Main foreground layout
-            SafeArea(
-              bottom: false,
-              child: Column(
+            // Main foreground layout (hidden from screen readers while onboarding overlay is active)
+            ExcludeSemantics(
+              excluding: showOnboardingOverlay,
+              child: SafeArea(
+                bottom: false,
+                child: Column(
                 children: <Widget>[
                   if (activeTab == 0)
                     TopStatusBar(
@@ -135,9 +153,10 @@ class _AppShellState extends ConsumerState<AppShell>
                           SettingsScreen(),
                         ],
                       ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
 
@@ -146,10 +165,13 @@ class _AppShellState extends ConsumerState<AppShell>
               left: 0,
               right: 0,
               bottom: 14 + bottomSafe,
-              child: FloatingGlassDock(
-                activeIndex: activeTab,
-                onSelect: (int idx) =>
-                    ref.read(activeTabProvider.notifier).select(idx),
+              child: ExcludeSemantics(
+                excluding: showOnboardingOverlay,
+                child: FloatingGlassDock(
+                  activeIndex: activeTab,
+                  onSelect: (int idx) =>
+                      ref.read(activeTabProvider.notifier).select(idx),
+                ),
               ),
             ),
 
@@ -162,30 +184,44 @@ class _AppShellState extends ConsumerState<AppShell>
                   .dismissCompletedSheet(),
             ),
 
-            // Prominent Disclosure gate strictly before first OS location prompt
-            if (showDisclosureGate)
-              Positioned.fill(
-                child: LocationDisclosureScreen(
-                  onAcceptLocation: () {
-                    unawaited(
-                      ref
-                          .read(driveControllerProvider.notifier)
-                          .acceptDisclosureAndStartDrive(),
-                    );
-                  },
-                  onStartDemoDrive: () {
-                    setState(() => _demoSessionBypass = true);
-                    unawaited(
-                      ref
-                          .read(driveControllerProvider.notifier)
-                          .startSectionSimulation(
-                            sectionId: 'a1-podmilj-locica-mb',
-                            speedKmh: 96.0,
-                          ),
-                    );
-                  },
+            // First-launch onboarding gate: WelcomeScreen -> Prominent Disclosure
+            Positioned.fill(
+              child: IgnorePointer(
+                ignoring: !showWelcomeGate && !showDisclosureGate,
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 360),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  child: showWelcomeGate
+                      ? WelcomeScreen(
+                          key: const ValueKey<String>('welcome_gate'),
+                          onGetStarted: () {
+                            unawaited(
+                              ref
+                                  .read(onboardingSeenProvider.notifier)
+                                  .markSeen(),
+                            );
+                          },
+                          onStartDemoDrive: _startDemoBypass,
+                        )
+                      : showDisclosureGate
+                          ? LocationDisclosureScreen(
+                              key: const ValueKey<String>('disclosure_gate'),
+                              onAcceptLocation: () {
+                                unawaited(
+                                  ref
+                                      .read(driveControllerProvider.notifier)
+                                      .acceptDisclosureAndStartDrive(),
+                                );
+                              },
+                              onStartDemoDrive: _startDemoBypass,
+                            )
+                          : const SizedBox.shrink(
+                              key: ValueKey<String>('gate_none'),
+                            ),
                 ),
               ),
+            ),
           ],
         ),
       ),

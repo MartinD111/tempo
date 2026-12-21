@@ -9,18 +9,18 @@ import UserNotifications
 /// - Continuous background GPS via `CLLocationManager` (`.automotiveNavigation`,
 ///   `pausesLocationUpdatesAutomatically = false`, blue status pill) requiring ONLY
 ///   "When In Use" permission during active Manual Mode driving.
-/// - Voice alerts with `.duckOthers` so Spotify/music dips without interrupting Google Maps
-///   and works cleanly over Apple CarPlay (which blocks third-party notification banners).
+/// - Synthesized sound notification chimes with `.duckOthers` so Spotify/music dips
+///   briefly without interrupting Google Maps and works cleanly over Apple CarPlay.
 /// - Time Sensitive local notifications (`interruptionLevel = .timeSensitive`) to break
 ///   through iOS Driving Focus when needed.
-final class TempoNativeEngine: NSObject, CLLocationManagerDelegate, FlutterStreamHandler, AVSpeechSynthesizerDelegate {
+final class TempoNativeEngine: NSObject, CLLocationManagerDelegate, FlutterStreamHandler, AVAudioPlayerDelegate {
   static let shared = TempoNativeEngine()
 
   private static let methodChannelName = "si.sekcijsko.app/native_engine"
   private static let eventChannelName = "si.sekcijsko.app/location_stream"
 
   private let locationManager = CLLocationManager()
-  private let speechSynthesizer = AVSpeechSynthesizer()
+  private var audioPlayer: AVAudioPlayer?
   private var methodChannel: FlutterMethodChannel?
   private var eventChannel: FlutterEventChannel?
   private var eventSink: FlutterEventSink?
@@ -35,7 +35,6 @@ final class TempoNativeEngine: NSObject, CLLocationManagerDelegate, FlutterStrea
     locationManager.activityType = .automotiveNavigation
     locationManager.pausesLocationUpdatesAutomatically = false
     locationManager.showsBackgroundLocationIndicator = true
-    speechSynthesizer.delegate = self
   }
 
   func attach(binaryMessenger: FlutterBinaryMessenger) {
@@ -99,10 +98,11 @@ final class TempoNativeEngine: NSObject, CLLocationManagerDelegate, FlutterStrea
     case "speakAlert":
       let args = call.arguments as? [String: Any]
       let text = args?["text"] as? String ?? ""
+      let kind = args?["kind"] as? String ?? "enter"
       let alsoNotify = args?["timeSensitive"] as? Bool ?? false
-      let ok = speakWithDucking(text)
+      let ok = playChimeWithDucking(kind: kind)
       if alsoNotify && !text.isEmpty {
-        postTimeSensitiveNotification(body: text)
+        postTimeSensitiveNotification(body: text, includeSound: !ok)
       }
       result(ok)
 
@@ -182,43 +182,137 @@ final class TempoNativeEngine: NSObject, CLLocationManagerDelegate, FlutterStrea
 
   // MARK: - Audio Ducking & Time Sensitive Alerts
 
-  private func speakWithDucking(_ text: String) -> Bool {
-    guard !text.isEmpty else { return false }
+  private func playChimeWithDucking(kind: String) -> Bool {
+    let steps: [(freq: Double, durationMs: Int)]
+    switch kind {
+    case "warning":
+      steps = [
+        (783.99, 100), // G5
+        (0.0, 55),
+        (659.25, 100), // E5
+        (0.0, 55),
+        (783.99, 150), // G5
+      ]
+    case "exit":
+      steps = [
+        (659.25, 105), // E5
+        (0.0, 35),
+        (783.99, 230), // G5
+      ]
+    default:
+      steps = [
+        (523.25, 110), // C5
+        (0.0, 35),
+        (659.25, 220), // E5
+      ]
+    }
+
+    let wavData = buildChimeWav(steps: steps)
     do {
       let session = AVAudioSession.sharedInstance()
       try session.setCategory(
         .playback,
-        mode: .voicePrompt,
-        options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers]
+        mode: .default,
+        options: [.duckOthers, .mixWithOthers]
       )
       try session.setActive(true)
+
+      audioPlayer?.stop()
+      let player = try AVAudioPlayer(data: wavData)
+      player.delegate = self
+      player.prepareToPlay()
+      audioPlayer = player
+      return player.play()
     } catch {
       return false
     }
+  }
 
-    if speechSynthesizer.isSpeaking {
-      speechSynthesizer.stopSpeaking(at: .immediate)
+  private func buildChimeWav(steps: [(freq: Double, durationMs: Int)]) -> Data {
+    let sampleRate = 44100
+    let tailSilence = (sampleRate * 30) / 1000
+    let totalSamples = steps.reduce(0) { $0 + (sampleRate * $1.durationMs) / 1000 } + tailSilence
+    var samples = [Int16](repeating: 0, count: totalSamples)
+    var offset = 0
+    let amplitude = 0.45 * Double(Int16.max)
+
+    for step in steps {
+      let count = (sampleRate * step.durationMs) / 1000
+      if step.freq <= 0.0 || count <= 0 {
+        offset += count
+        continue
+      }
+      let attackSamples = max(1, min(count / 4, (sampleRate * 12) / 1000))
+      let releaseSamples = max(1, min(count / 2, (sampleRate * 45) / 1000))
+
+      for i in 0..<count {
+        let t = Double(i) / Double(sampleRate)
+        let env: Double
+        if i < attackSamples {
+          env = Double(i) / Double(attackSamples)
+        } else if i >= count - releaseSamples {
+          env = Double(count - i) / Double(releaseSamples)
+        } else {
+          env = 1.0
+        }
+        let wave = 0.85 * sin(2.0 * Double.pi * step.freq * t)
+          + 0.15 * sin(2.0 * Double.pi * step.freq * 2.0 * t)
+        samples[offset + i] = Int16(max(Double(Int16.min), min(Double(Int16.max), wave * env * amplitude)))
+      }
+      offset += count
     }
-    let utterance = AVSpeechUtterance(string: text)
-    utterance.voice = AVSpeechSynthesisVoice(language: "sl-SI") ?? AVSpeechSynthesisVoice(language: "en-US")
-    utterance.rate = AVSpeechUtteranceDefaultSpeechRate
-    speechSynthesizer.speak(utterance)
-    return true
+
+    let dataSize = UInt32(samples.count * 2)
+    let fileSize = UInt32(36) + dataSize
+    var data = Data()
+    data.reserveCapacity(Int(44 + dataSize))
+
+    func appendASCII(_ s: String) {
+      data.append(contentsOf: s.utf8)
+    }
+    func appendLE32(_ v: UInt32) {
+      var le = v.littleEndian
+      withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
+    }
+    func appendLE16(_ v: UInt16) {
+      var le = v.littleEndian
+      withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
+    }
+
+    appendASCII("RIFF")
+    appendLE32(fileSize)
+    appendASCII("WAVE")
+    appendASCII("fmt ")
+    appendLE32(16)
+    appendLE16(1) // PCM
+    appendLE16(1) // Mono
+    appendLE32(UInt32(sampleRate))
+    appendLE32(UInt32(sampleRate * 2))
+    appendLE16(2)
+    appendLE16(16)
+    appendASCII("data")
+    appendLE32(dataSize)
+    samples.withUnsafeBufferPointer { ptr in
+      data.append(UnsafeBufferPointer(
+        start: UnsafeRawPointer(ptr.baseAddress!).assumingMemoryBound(to: UInt8.self),
+        count: Int(dataSize)
+      ))
+    }
+    return data
   }
 
-  func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+  func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+    if audioPlayer === player {
+      audioPlayer = nil
+    }
     try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
   }
 
-  func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-  }
-
-  private func postTimeSensitiveNotification(body: String) {
+  private func postTimeSensitiveNotification(body: String, includeSound: Bool) {
     let content = UNMutableNotificationContent()
     content.title = "TEMPO"
     content.body = body
-    content.sound = .default
+    content.sound = includeSound ? .default : nil
     if #available(iOS 15.0, *) {
       content.interruptionLevel = .timeSensitive
     }

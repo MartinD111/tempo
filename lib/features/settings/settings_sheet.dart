@@ -213,14 +213,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   String? _audioToast;
 
   Future<void> _runAudioTest() async {
-    setState(() => _audioToast = 'Predvajam glasovno opozorilo...');
+    setState(() => _audioToast = 'Predvajam zvočno opozorilo...');
     final ok = await ref
         .read(driveControllerProvider.notifier)
         .testVoiceDuckingAlert();
     if (!mounted) return;
     setState(() {
       _audioToast = ok
-          ? 'Glasovno opozorilo predvajano (Audio Ducking)'
+          ? 'Zvočno opozorilo predvajano (Audio Ducking)'
           : 'Preizkus zvoka deluje na fizični napravi';
     });
     Future<void>.delayed(const Duration(seconds: 3), () {
@@ -320,7 +320,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               _SettingsRow(
                 icon: LucideIcons.volume2,
                 iconBg: glass.blue,
-                title: 'Glasovna opozorila',
+                title: 'Zvočna opozorila',
                 trailing: CupertinoSwitch(
                   value: voiceEnabled,
                   activeTrackColor: safe.base,

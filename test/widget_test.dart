@@ -10,6 +10,7 @@ import 'package:sekcijsko_merjenje/data/services/field_logger.dart';
 import 'package:sekcijsko_merjenje/data/services/native_engine_bridge.dart';
 import 'package:sekcijsko_merjenje/data/services/preferences_service.dart';
 import 'package:sekcijsko_merjenje/features/drive/state/drive_controller.dart';
+import 'package:sekcijsko_merjenje/features/onboarding/welcome_screen.dart';
 import 'package:sekcijsko_merjenje/main.dart';
 
 class _FakeNativeEngineBridge extends NativeEngineBridge {
@@ -50,7 +51,11 @@ class _FakeNativeEngineBridge extends NativeEngineBridge {
   Future<bool> isManualDriveRunning() async => serviceRunning;
 
   @override
-  Future<bool> speakAlert(String text, {bool timeSensitive = false}) async {
+  Future<bool> speakAlert(
+    String text, {
+    bool timeSensitive = false,
+    String kind = 'enter',
+  }) async {
     spokenAlerts.add(text);
     return true;
   }
@@ -61,10 +66,12 @@ class _FakeNativeEngineBridge extends NativeEngineBridge {
 
 class _FakePreferencesService extends PreferencesService {
   _FakePreferencesService({
+    this.onboardingSeen = true,
     this.disclosureAccepted = true,
   });
 
   bool _dark = true;
+  bool onboardingSeen;
   bool disclosureAccepted;
   bool _voiceAlertsEnabled = true;
   bool _backgroundKillDetected = false;
@@ -75,6 +82,14 @@ class _FakePreferencesService extends PreferencesService {
   @override
   Future<void> saveIsDarkMode(bool isDark) async {
     _dark = isDark;
+  }
+
+  @override
+  Future<bool> loadOnboardingSeen() async => onboardingSeen;
+
+  @override
+  Future<void> saveOnboardingSeen(bool seen) async {
+    onboardingSeen = seen;
   }
 
   @override
@@ -251,7 +266,10 @@ void main() {
               nativeEngineBridgeProvider.overrideWithValue(fakeBridge),
               fieldLoggerProvider.overrideWithValue(fieldLogger),
               preferencesServiceProvider.overrideWithValue(
-                _FakePreferencesService(disclosureAccepted: false),
+                _FakePreferencesService(
+                  onboardingSeen: false,
+                  disclosureAccepted: false,
+                ),
               ),
             ],
             child: const SekcijskoMerjenjeApp(),
@@ -261,7 +279,33 @@ void main() {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 60)),
         );
-        await tester.pump(const Duration(milliseconds: 250));
+        await tester.pump(const Duration(milliseconds: 350));
+
+        // First-launch WelcomeScreen MUST appear first with theme toggle & zero OS permission request.
+        expect(find.text('TEMPO'), findsWidgets);
+        expect(find.text('Začni'), findsOneWidget);
+        expect(fakeBridge.requestPermissionCalls, 0);
+
+        // Toggle theme on WelcomeScreen to verify adaptive logo/theme switching works immediately.
+        await tester.tap(
+          find.descendant(
+            of: find.byType(WelcomeScreen),
+            matching: find.bySemanticsLabel('Preklopi na svetlo temo'),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(
+          find.descendant(
+            of: find.byType(WelcomeScreen),
+            matching: find.bySemanticsLabel('Preklopi na temno temo'),
+          ),
+          findsOneWidget,
+        );
+
+        // Advance from WelcomeScreen to Prominent Disclosure.
+        await tester.tap(find.text('Začni'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 450));
 
         // Prominent Disclosure MUST appear before any OS permission request.
         expect(find.text('Natančna lokacija za TEMPO'), findsOneWidget);

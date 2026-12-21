@@ -133,8 +133,8 @@ class TopStatusBar extends StatelessWidget {
             SpringPress(
               onTap: onToggleVoice,
               semanticLabel: voiceAlertsEnabled
-                  ? 'Utišaj glasovna opozorila'
-                  : 'Vklopi glasovna opozorila',
+                  ? 'Utišaj zvočna opozorila'
+                  : 'Vklopi zvočna opozorila',
               child: Container(
                 width: 38,
                 height: 38,

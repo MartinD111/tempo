@@ -233,14 +233,13 @@ class DriveController extends Notifier<DriveState> {
     _publishToCar();
   }
 
-  /// Tests native Slovenian voice alert + Audio Ducking (for Settings / Google Maps test).
+  /// Tests native sound notification chime + Audio Ducking (for Settings / Google Maps test).
   Future<bool> testVoiceDuckingAlert() async {
-    const msg =
-        'TEMPO preizkus glasovnega opozorila. Za varno povprečje vozi sto kilometrov na uro.';
-    ref.read(fieldLoggerProvider).log('AUDIO_DUCK', 'Manual voice ducking test');
+    const msg = 'TEMPO preizkus zvočnega opozorila.';
+    ref.read(fieldLoggerProvider).log('AUDIO_DUCK', 'Manual sound alert test');
     return ref
         .read(nativeEngineBridgeProvider)
-        .speakAlert(msg, timeSensitive: true);
+        .speakAlert(msg, timeSensitive: true, kind: 'test');
   }
 
   /// Public telemetry ingestion entry point (also directly unit-testable).
@@ -353,6 +352,7 @@ class DriveController extends Notifier<DriveState> {
       _speakIfEnabled(
         'Začetek sekcijskega merjenja ${matchedEntry.name}. Omejitev ${matchedEntry.speedLimitKmh} kilometrov na uro.',
         timeSensitive: true,
+        kind: 'enter',
       );
 
       state = state.copyWith(
@@ -467,7 +467,7 @@ class DriveController extends Notifier<DriveState> {
         final speech = pacing.isRecoverable
             ? 'Povprečna hitrost je previsoka. Za varno povprečje vozi ${pacing.targetSpeedKmh} kilometrov na uro.'
             : 'Povprečna hitrost je previsoka. Zmanjšaj hitrost.';
-        _speakIfEnabled(speech, timeSensitive: true);
+        _speakIfEnabled(speech, timeSensitive: true, kind: 'warning');
       }
     }
 
@@ -506,6 +506,7 @@ class DriveController extends Notifier<DriveState> {
         );
     _speakIfEnabled(
       'Konec odseka. Končno povprečje ${summary.roundedAvgKmh} kilometrov na uro.',
+      kind: 'exit',
     );
 
     state = state.copyWith(
@@ -602,13 +603,17 @@ class DriveController extends Notifier<DriveState> {
     });
   }
 
-  void _speakIfEnabled(String text, {bool timeSensitive = false}) {
+  void _speakIfEnabled(
+    String text, {
+    bool timeSensitive = false,
+    String kind = 'enter',
+  }) {
     if (!ref.read(voiceAlertsEnabledProvider)) return;
-    ref.read(fieldLoggerProvider).log('AUDIO_DUCK', text);
+    ref.read(fieldLoggerProvider).log('AUDIO_DUCK', '[$kind] $text');
     unawaited(
       ref
           .read(nativeEngineBridgeProvider)
-          .speakAlert(text, timeSensitive: timeSensitive),
+          .speakAlert(text, timeSensitive: timeSensitive, kind: kind),
     );
   }
 
