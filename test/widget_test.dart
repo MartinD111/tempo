@@ -15,6 +15,9 @@ void main() {
     port = FakeTrackingPort();
   });
   testWidgets('Demo plays without prompts, even after denial', (t) async {
+    t.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
     t.view.physicalSize = const Size(414, 896);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -62,11 +65,22 @@ void main() {
   testWidgets('Slovenian settings remain reachable at large text', (t) async {
     t.platformDispatcher.textScaleFactorTestValue = 1.5;
     addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    t.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
     t.view.physicalSize = const Size(340, 700);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     await t.pumpWidget(TempoApp(port: port, locale: const Locale('sl')));
     await t.pumpAndSettle();
+    expect(find.text('Pripravljenost'), findsOneWidget);
+    expect(find.text('GPS HITROST'), findsOneWidget);
+    await t.tap(find.text('Odseki'));
+    await t.pumpAndSettle();
+    expect(find.text('Demo vožnja'), findsOneWidget);
+    await t.tap(find.text('Zgodovina'));
+    await t.pumpAndSettle();
+    expect(find.text('Tempo ne shranjuje zgodovine voženj.'), findsOneWidget);
     await t.tap(find.byTooltip('Nastavitve'));
     await t.pumpAndSettle();
     expect(find.text('Opozorila'), findsOneWidget);
