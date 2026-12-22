@@ -26,8 +26,8 @@ void main() {
         direction: 'smer Ljubljana',
         averageSpeedKmh: 124.4,
         speedLimitKmh: 130,
-        lengthMeters: 7187,
-        durationSeconds: 208,
+        lengthMeters: 7022,
+        durationSeconds: 203,
         completedAt: now,
       ),
     );
@@ -40,8 +40,8 @@ void main() {
         direction: 'smer Maribor',
         averageSpeedKmh: 108.2,
         speedLimitKmh: 100,
-        lengthMeters: 11827,
-        durationSeconds: 393,
+        lengthMeters: 11906,
+        durationSeconds: 396,
         completedAt: now.add(const Duration(minutes: 20)),
       ),
     );
