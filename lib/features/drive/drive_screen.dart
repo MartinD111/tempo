@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/automotive_badges.dart';
-import '../../core/widgets/tempo_logo.dart';
+import '../../core/widgets/spring_press.dart';
 import '../../domain/section_engine.dart';
 import '../../tracking/session.dart';
 import '../diagnostics/diagnostics.dart';
 import '../settings/settings.dart';
+import '../shell/widgets/ambient_glow.dart';
+import '../shell/widgets/floating_glass_dock.dart';
+import '../shell/widgets/top_status_bar.dart';
 import '../strings.dart';
+import 'widgets/speedometer_ring.dart';
 
 class DriveScreen extends StatefulWidget {
   const DriveScreen({super.key, required this.session, required this.save});
@@ -18,189 +23,170 @@ class DriveScreen extends StatefulWidget {
 }
 
 class _DriveScreenState extends State<DriveScreen> {
-  bool settings = false;
+  int tab = 0;
   Session get s => widget.session;
+  void select(int index) => setState(() => tab = index);
   @override
   Widget build(BuildContext context) {
-    final t = context.words;
     final g = context.glass;
+    final t = context.words;
     return ListenableBuilder(
       listenable: s,
       builder: (_, child) {
-        final showSettings = settings && !s.active;
+        final index = s.active ? 0 : tab;
+        final r = s.reading;
+        final limit = r.limitKmh;
+        final over =
+            limit != null &&
+            ((r.averageKmh ?? 0) > limit || (r.currentKmh ?? 0) > limit);
+        final status = over
+            ? SpeedStatus.over
+            : switch (r.phase) {
+                SectionPhase.warning => SpeedStatus.over,
+                SectionPhase.degraded ||
+                SectionPhase.missedEntry => SpeedStatus.warn,
+                SectionPhase.measuring ||
+                SectionPhase.completed => SpeedStatus.safe,
+                _ => SpeedStatus.idle,
+              };
+        final title = [
+          t('Vožnja', 'Drive'),
+          t('Odseki', 'Sections'),
+          t('Zgodovina', 'History'),
+          t('Nastavitve', 'Settings'),
+        ][index];
         return PopScope(
-          canPop: !showSettings,
+          canPop: index == 0,
           onPopInvokedWithResult: (pop, result) {
-            if (!pop) setState(() => settings = false);
+            if (!pop) select(0);
           },
           child: Scaffold(
-            appBar: AppBar(
-              backgroundColor: g.bg,
-              surfaceTintColor: Colors.transparent,
-              automaticallyImplyLeading: false,
-              centerTitle: false,
-              titleSpacing: 22,
-              title: GestureDetector(
-                onLongPress: internal ? () => diagnostics(context, s) : null,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const TempoLogo(size: 34),
-                    const SizedBox(width: 11),
-                    Flexible(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          showSettings ? t('Nastavitve', 'Settings') : 'TEMPO',
-                          style: TextStyle(
-                            fontSize: 18,
-                            letterSpacing: showSettings ? 0 : 2.5,
-                            fontWeight: FontWeight.w800,
+            backgroundColor: g.bg,
+            body: Stack(
+              children: [
+                if (index == 0) AmbientGlow(status: status, isStandby: !s.demo),
+                SafeArea(
+                  child: Column(
+                    children: [
+                      if (index == 0)
+                        TopStatusBar(
+                          standbySubtitle: s.demo
+                              ? 'DEMO'
+                              : s.access.validating
+                              ? t('Preverjanje gibanja', 'Checking movement')
+                              : s.running
+                              ? t('Ročni način aktiven', 'Manual drive')
+                              : t('Pripravljenost', 'Ready'),
+                          isDarkMode: g.isDark,
+                          voiceAlertsEnabled:
+                              s.alerts && s.access.notifications,
+                          onToggleVoice: s.busy || s.active
+                              ? null
+                              : () async {
+                                  await s.enableAlerts(
+                                    !(s.alerts && s.access.notifications),
+                                  );
+                                  await widget.save();
+                                },
+                          onToggleTheme: () => widget.save(night: !g.isDark),
+                          onOpenDiagnostics: internal
+                              ? () => diagnostics(context, s)
+                              : null,
+                        ),
+                      Expanded(
+                        child: LayoutBuilder(
+                          builder: (context, c) => SingleChildScrollView(
+                            key: ValueKey((index, s.active)),
+                            padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minHeight: (c.maxHeight - 16).clamp(
+                                  0,
+                                  double.infinity,
+                                ),
+                              ),
+                              child: index == 0
+                                  ? _Drive(s, status)
+                                  : Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        const SizedBox(height: 18),
+                                        Text(
+                                          title,
+                                          style: AppTypography.screenTitle(
+                                            g.text,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 20),
+                                        if (s.issue != null)
+                                          IssuePanel(session: s),
+                                        if (index == 1) ...[
+                                          Text(
+                                            t(
+                                              'Preverjenih odsekov še ni.',
+                                              'No verified sections yet.',
+                                            ),
+                                          ),
+                                          const SizedBox(height: 16),
+                                          _DemoCard(s, () => select(0)),
+                                        ],
+                                        if (index == 2)
+                                          Container(
+                                            padding: const EdgeInsets.all(24),
+                                            decoration: BoxDecoration(
+                                              color: g.card,
+                                              borderRadius:
+                                                  BorderRadius.circular(22),
+                                            ),
+                                            child: Column(
+                                              children: [
+                                                Icon(
+                                                  LucideIcons.clock,
+                                                  size: 36,
+                                                  color: g.sub,
+                                                ),
+                                                const SizedBox(height: 14),
+                                                Text(
+                                                  t(
+                                                    'Tempo ne shranjuje zgodovine voženj.',
+                                                    'Tempo does not store drive history.',
+                                                  ),
+                                                  textAlign: TextAlign.center,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        if (index == 3)
+                                          Material(
+                                            color: g.card,
+                                            borderRadius: BorderRadius.circular(
+                                              22,
+                                            ),
+                                            clipBehavior: Clip.antiAlias,
+                                            child: Settings(
+                                              session: s,
+                                              save: widget.save,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                      if (!s.active)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8, bottom: 14),
+                          child: FloatingGlassDock(
+                            activeIndex: index,
+                            onSelect: select,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              actions: [
-                if (s.demo)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 24),
-                    child: Text(
-                      'DEMO',
-                      style: TextStyle(
-                        color: g.semantic(SpeedStatus.warn).text,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 2,
-                      ),
-                    ),
-                  ),
-                if (!s.active)
-                  IconButton(
-                    tooltip: showSettings
-                        ? t('Zapri', 'Close')
-                        : t('Nastavitve', 'Settings'),
-                    onPressed: s.busy
-                        ? null
-                        : () => setState(() => settings = !settings),
-                    icon: Icon(
-                      showSettings ? Icons.close : Icons.settings_outlined,
-                    ),
-                  ),
-                const SizedBox(width: 12),
               ],
-            ),
-            body: SafeArea(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 580),
-                  child: SingleChildScrollView(
-                    key: ValueKey((showSettings, s.active)),
-                    padding: const EdgeInsets.fromLTRB(24, 18, 24, 24),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (s.issue != null) IssuePanel(session: s),
-                        if (showSettings)
-                          Settings(session: s, save: widget.save)
-                        else if (s.active)
-                          _Dashboard(s)
-                        else ...[
-                          const SizedBox(height: 16),
-                          Text(
-                            t('Merjenje odseka', 'Section speed'),
-                            style: AppTypography.screenTitle(g.text),
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            t(
-                              'Pred odhodom izberi način vožnje.',
-                              'Choose a drive mode before setting off.',
-                            ),
-                            style: TextStyle(color: g.sub, fontSize: 16),
-                          ),
-                          const SizedBox(height: 28),
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: g.card,
-                              borderRadius: BorderRadius.circular(24),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.all(22),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Icon(
-                                    Icons.route_outlined,
-                                    size: 36,
-                                    color: g.semantic(SpeedStatus.safe).text,
-                                  ),
-                                  const SizedBox(height: 22),
-                                  Text(
-                                    t('Preizkus GPS', 'GPS check'),
-                                    style: AppTypography.kpiValue(g.text),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    t(
-                                      'Preverjenih odsekov še ni. Med vožnjo vidiš le trenutno hitrost GPS. Poti ne shranjujemo.',
-                                      'No verified sections yet. A live drive only shows your current GPS speed. Your route is never saved.',
-                                    ),
-                                    style: TextStyle(
-                                      fontSize: 16,
-                                      height: 1.4,
-                                      color: g.sub,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 22),
-                                  _Action(
-                                    label: t('Začni vožnjo', 'Start drive'),
-                                    icon: Icons.navigation_outlined,
-                                    onTap: s.busy
-                                        ? null
-                                        : () => disclose(context, s, false),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          if (s.access.optedIn)
-                            Text(
-                              t(
-                                'Za predstavitev v nastavitvah izklopi samodejni preizkus.',
-                                'Turn off the automatic experiment in Settings before trying the demo.',
-                              ),
-                            )
-                          else ...[
-                            _Action(
-                              label: t('Demo vožnja', 'Demo drive'),
-                              icon: Icons.play_circle_outline,
-                              onTap: s.busy ? null : s.startDemo,
-                              secondary: true,
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              t(
-                                'Izmišljena pot brez dostopa do GPS.',
-                                'Fictional route. No GPS access needed.',
-                              ),
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: g.sub),
-                            ),
-                          ],
-                        ],
-                        if (s.busy)
-                          const Padding(
-                            padding: EdgeInsets.only(top: 14),
-                            child: LinearProgressIndicator(),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
             ),
           ),
         );
@@ -209,41 +195,13 @@ class _DriveScreenState extends State<DriveScreen> {
   }
 }
 
-class _Action extends StatelessWidget {
-  const _Action({
-    required this.label,
-    required this.icon,
-    required this.onTap,
-    this.secondary = false,
-  });
-  final String label;
-  final IconData icon;
-  final VoidCallback? onTap;
-  final bool secondary;
-  @override
-  Widget build(BuildContext context) {
-    final g = context.glass;
-    return FilledButton.icon(
-      onPressed: onTap,
-      icon: Icon(icon),
-      label: Text(label),
-      style: FilledButton.styleFrom(
-        minimumSize: const Size(double.infinity, 56),
-        foregroundColor: secondary ? g.text : g.bg,
-        backgroundColor: secondary ? g.card : g.text,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17),
-      ),
-    );
-  }
-}
-
-class _Dashboard extends StatelessWidget {
-  const _Dashboard(this.s);
+class _Drive extends StatelessWidget {
+  const _Drive(this.s, this.semantic);
   final Session s;
+  final SpeedStatus semantic;
   @override
   Widget build(BuildContext context) {
-    final g = context.glass;
+    final glass = context.glass;
     final t = context.words;
     final r = s.reading;
     final status = switch (r.phase) {
@@ -263,136 +221,344 @@ class _Dashboard extends StatelessWidget {
       SectionPhase.degraded => t('Nezanesljiv signal GPS', 'GPS unreliable'),
       SectionPhase.warning => t('Presežena omejitev', 'Over the limit'),
     };
-    final limit = r.limitKmh;
-    final warn =
-        r.phase == SectionPhase.warning ||
-        (limit != null &&
-            ((r.averageKmh ?? 0) > limit || (r.currentKmh ?? 0) > limit));
-    final color = g
-        .semantic(
-          warn
-              ? SpeedStatus.over
-              : switch (r.phase) {
-                  SectionPhase.missedEntry ||
-                  SectionPhase.degraded => SpeedStatus.warn,
-                  SectionPhase.idle ||
-                  SectionPhase.approaching => SpeedStatus.idle,
-                  _ => SpeedStatus.safe,
-                },
-        )
-        .text;
-    final avg = r.averageKmh;
-    final current = r.currentKmh;
-    final meters = r.remainingMeters;
+
+    final speed = r.averageKmh ?? r.currentKmh;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        if (s.demo)
-          Text(
-            t(
-              'Izmišljena pot  •  pospešen prikaz',
-              'Fictional route  •  accelerated replay',
+        const SizedBox(height: 6),
+        Column(
+          children: [
+            SpeedometerRing(
+              ringFraction: r.progress ?? ((speed ?? 0) / 160),
+              displaySpeedKmh: s.active ? speed : 0,
+              isActive: r.averageKmh != null,
+              status: semantic,
+              manualDriveActive: s.active,
             ),
-            textAlign: TextAlign.center,
-            style: TextStyle(color: g.sub),
-          ),
-        const SizedBox(height: 22),
-        Semantics(
-          liveRegion: true,
-          child: Text(
-            status,
-            textAlign: TextAlign.center,
-            style: AppTypography.kpiValue(color),
-          ),
+            if (!s.active)
+              SpringPress(
+                onTap: () => showDialog<void>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: Text(t('Hitrost GPS', 'GPS speed')),
+                    content: Text(
+                      t(
+                        'Števec v vozilu in GPS merita hitrost različno. Slab signal in predori vplivajo na prikaz. Upoštevaj prometne znake in števec vozila.',
+                        'GPS and your speedometer measure speed differently. Weak signals and tunnels affect readings. Follow posted signs and your vehicle instruments.',
+                      ),
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: Text(t('Zapri', 'Close')),
+                      ),
+                    ],
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(LucideIcons.info, size: 13.5, color: glass.blue),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          t(
+                            'Števec ~130 · Zakaj GPS kaže manj?',
+                            'Why does GPS show a lower speed?',
+                          ),
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                            color: glass.blue,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            if (s.active)
+              Text(
+                status,
+                semanticsLabel: status,
+                style: AppTypography.kpiValue(glass.semantic(semantic).text),
+              ),
+            if (s.issue != null) IssuePanel(session: s),
+          ],
         ),
-        const SizedBox(height: 26),
-        Text(
-          avg != null
-              ? t('POVPREČNA HITROST', 'AVERAGE SPEED')
-              : t('HITROST GPS', 'GPS SPEED'),
-          textAlign: TextAlign.center,
-          style: AppTypography.heroLabel(g.sub),
-        ),
-        const SizedBox(height: 10),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            (avg ?? current)?.round().toString() ?? '—',
-            style: AppTypography.heroNumber(g.text).copyWith(fontSize: 108),
-          ),
-        ),
-        Text(
-          'km/h',
-          textAlign: TextAlign.center,
-          style: AppTypography.kpiValue(g.sub),
-        ),
-        const SizedBox(height: 28),
-        if (r.progress != null)
-          LinearProgressIndicator(
-            minHeight: 6,
-            value: r.progress,
-            color: color,
-            backgroundColor: g.track,
-            borderRadius: BorderRadius.circular(5),
-          ),
-        const SizedBox(height: 20),
-        if (s.demo)
-          Wrap(
-            alignment: WrapAlignment.spaceAround,
-            runSpacing: 16,
-            spacing: 12,
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Column(
             children: [
-              if (avg != null && current != null)
-                _Metric(t('Trenutna', 'Current'), '${current.round()} km/h'),
-              if (meters != null)
-                _Metric(
-                  r.phase == SectionPhase.approaching
-                      ? t('Do začetka', 'To entry')
-                      : t('Do konca', 'Remaining'),
-                  '${meters.ceil()} m',
+              if (s.active) ...[
+                if (s.demo) ...[
+                  Text(
+                    t(
+                      'Izmišljena pot  •  pospešen prikaz',
+                      'Fictional route  •  accelerated replay',
+                    ),
+                    style: TextStyle(color: glass.sub),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _Metric(
+                          t('Trenutna GPS', 'Current GPS'),
+                          r.currentKmh == null
+                              ? '—'
+                              : '${r.currentKmh!.round()} km/h',
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _Metric(
+                          r.phase == SectionPhase.approaching
+                              ? t('Do začetka', 'To entry')
+                              : t('Do konca', 'Remaining'),
+                          r.remainingMeters == null
+                              ? '—'
+                              : '${r.remainingMeters!.ceil()} m',
+                        ),
+                      ),
+                      if (r.limitKmh != null) ...[
+                        const SizedBox(width: 10),
+                        SpeedLimitSign(limitKmh: r.limitKmh!.round()),
+                      ],
+                    ],
+                  ),
+                ] else
+                  Text(
+                    t(
+                      'Ni preverjenih odsekov. Povprečje ni na voljo.',
+                      'No verified sections. Average speed is unavailable.',
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                const SizedBox(height: 12),
+                Text(
+                  semantic == SpeedStatus.over
+                      ? t(
+                          'Hitrost zmanjšaj postopoma, ko je varno.',
+                          'Slow down gradually when safe.',
+                        )
+                      : t(
+                          'Upoštevaj prometne znake in razmere na cesti.',
+                          'Follow road signs and drive to the conditions.',
+                        ),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: glass.sub),
                 ),
-              if (r.limitKmh != null)
-                SpeedLimitSign(
-                  limitKmh: r.limitKmh!.round(),
-                  diameter: 54,
-                  fontSize: 19,
-                ),
+                const SizedBox(height: 16),
+              ],
+              _ManualButton(s),
+              if (!s.active) ...[
+                const SizedBox(height: 10),
+                _DemoCard(s, null),
+              ],
             ],
-          )
-        else
-          Text(
-            t(
-              'Ni preverjenih odsekov. Povprečje ni na voljo.',
-              'No verified sections. Average speed is unavailable.',
-            ),
-            textAlign: TextAlign.center,
-            style: TextStyle(color: g.sub),
           ),
-        const SizedBox(height: 25),
-        Text(
-          warn
-              ? t(
-                  'Hitrost zmanjšaj postopoma, ko je varno.',
-                  'Slow down gradually when safe.',
-                )
-              : t(
-                  'Upoštevaj prometne znake in razmere na cesti.',
-                  'Follow road signs and drive to the conditions.',
-                ),
-          textAlign: TextAlign.center,
-          style: TextStyle(color: warn ? color : g.sub, fontSize: 16),
-        ),
-        const SizedBox(height: 25),
-        _Action(
-          label: s.demo
-              ? t('Končaj predstavitev', 'End demo')
-              : s.access.validating
-              ? t('Izklopi preizkus', 'Disable experiment')
-              : t('Končaj vožnjo', 'Stop drive'),
-          icon: Icons.stop_circle_outlined,
-          onTap: s.busy ? null : s.stop,
         ),
       ],
+    );
+  }
+}
+
+class _ManualButton extends StatelessWidget {
+  const _ManualButton(this.s);
+  final Session s;
+  @override
+  Widget build(BuildContext context) {
+    final glass = context.glass;
+    final t = context.words;
+    final safe = glass.semantic(SpeedStatus.safe);
+    final over = glass.semantic(SpeedStatus.over);
+    final isRunning = s.active;
+    final label = s.demo
+        ? t('Končaj predstavitev', 'End demo')
+        : s.access.validating
+        ? t('Izklopi preizkus', 'Disable experiment')
+        : isRunning
+        ? t('Končaj vožnjo', 'Stop drive')
+        : t('Začni vožnjo', 'Start drive');
+    return RiseIn(
+      child: SpringPress(
+        onTap: s.busy
+            ? null
+            : isRunning
+            ? s.stop
+            : () => disclose(context, s, false),
+        semanticLabel: label,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 300),
+          constraints: const BoxConstraints(minHeight: 52),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(
+            color: isRunning ? glass.card : safe.base,
+            borderRadius: BorderRadius.circular(18),
+            border: isRunning
+                ? Border.all(color: glass.border, width: 0.75)
+                : null,
+          ),
+          child: Row(
+            children: <Widget>[
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: isRunning
+                      ? over.soft
+                      : Colors.white.withValues(alpha: 0.22),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  isRunning ? LucideIcons.square : LucideIcons.play,
+                  size: 14,
+                  color: isRunning ? over.text : Colors.white,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w600,
+                    color: isRunning ? glass.text : Colors.white,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                isRunning
+                    ? t('Ustavi', 'Stop')
+                    : t('Ročni način', 'Manual mode'),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: isRunning
+                      ? over.text
+                      : Colors.white.withValues(alpha: 0.90),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DemoCard extends StatelessWidget {
+  const _DemoCard(this.s, this.onStart);
+  final Session s;
+  final VoidCallback? onStart;
+  @override
+  Widget build(BuildContext context) {
+    final t = context.words;
+    final glass = context.glass;
+    if (s.access.optedIn) {
+      return Text(
+        t(
+          'Za predstavitev v nastavitvah izklopi samodejni preizkus.',
+          'Turn off the automatic experiment in Settings before trying the demo.',
+        ),
+      );
+    }
+    final distKmText = t('2,6 km', '2.6 km');
+    final etaHint = t('brez GPS', 'without GPS');
+    return SpringPress(
+      onTap: s.busy
+          ? null
+          : () {
+              onStart?.call();
+              s.startDemo();
+            },
+      child: RiseIn(
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: glass.card,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: glass.border, width: 0.75),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  const HighwayBadge(highway: 'DEMO', height: 22, fontSize: 11),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      t('IZMIŠLJEN ODSEK', 'FICTIONAL SECTION'),
+                      style: AppTypography.heroLabel(glass.sub),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          t('Demo vožnja', 'Demo drive'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.2,
+                            color: glass.text,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.end,
+                          children: <Widget>[
+                            Text(
+                              distKmText,
+                              style: AppTypography.approachValue(glass.text),
+                            ),
+                            Text(
+                              etaHint,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.tabularBody(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w500,
+                                color: glass.sub,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  const SpeedLimitSign(
+                    limitKmh: 100,
+                    diameter: 46,
+                    borderWidth: 5,
+                    fontSize: 16,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -401,10 +567,18 @@ class _Metric extends StatelessWidget {
   const _Metric(this.label, this.value);
   final String label, value;
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Text(label, style: TextStyle(color: context.glass.sub)),
-      Text(value, style: AppTypography.kpiValue(context.glass.text)),
-    ],
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+    decoration: BoxDecoration(
+      color: context.glass.card,
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: context.glass.border, width: 0.75),
+    ),
+    child: Column(
+      children: [
+        Text(label, style: TextStyle(color: context.glass.sub)),
+        Text(value, style: AppTypography.kpiValue(context.glass.text)),
+      ],
+    ),
   );
 }
