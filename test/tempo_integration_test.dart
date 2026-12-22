@@ -15,7 +15,7 @@ void main() {
     t.view.physicalSize = const Size(414, 896);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'pref_onboarding_done': true});
     const methods = MethodChannel('si.sekcijsko.app/native_engine');
     const events = EventChannel('si.sekcijsko.app/location_stream');
     final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -79,7 +79,8 @@ void main() {
     });
     await t.pumpAndSettle();
     expect(find.text('72'), findsOneWidget);
-    expect(find.text('GPS SPEED'), findsOneWidget);
+    expect(find.text('CURRENT'), findsOneWidget);
+    expect(find.text('AVERAGE'), findsOneWidget);
     await t.ensureVisible(find.text('Stop drive'));
     await t.tap(find.text('Stop drive'));
     await t.pumpAndSettle();

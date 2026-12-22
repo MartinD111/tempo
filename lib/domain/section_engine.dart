@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 part 'demo_route.dart';
 part 'road_section.dart';
+part 'section_catalog.dart';
 part 'section_math.dart';
 
 /// Times are milliseconds. Speed is ground speed, heading clockwise from north.
@@ -64,6 +65,15 @@ final class SectionReading {
     this.progress,
     this.alert,
     this.crossingMs,
+    this.sectionId,
+    this.sectionName,
+    this.highway,
+    this.direction,
+    this.entryLabel,
+    this.exitLabel,
+    this.lengthMeters,
+    this.elapsedSeconds,
+    this.hasTunnels = false,
   });
 
   final SectionPhase phase;
@@ -77,6 +87,15 @@ final class SectionReading {
 
   /// Interpolated sensor time, using the same clock as the drive's fixes.
   final double? crossingMs;
+  final String? sectionId;
+  final String? sectionName;
+  final String? highway;
+  final String? direction;
+  final String? entryLabel;
+  final String? exitLabel;
+  final double? lengthMeters;
+  final double? elapsedSeconds;
+  final bool hasTunnels;
 }
 
 /// One instance per drive, one independent crossing history per direction.
@@ -203,6 +222,14 @@ final class _Tracker {
         currentKmh: fix.speedMps * 3.6,
         limitKmh: section.limitKmh,
         remainingMeters: -distance,
+        sectionId: section.id,
+        sectionName: section.name,
+        highway: section.highway,
+        direction: section.direction,
+        entryLabel: section.entryLabel,
+        exitLabel: section.exitLabel,
+        lengthMeters: section.lengthMeters,
+        hasTunnels: section.hasTunnels,
       );
     }
     final length = section.lengthMeters;
@@ -214,6 +241,14 @@ final class _Tracker {
           SectionPhase.missedEntry,
           reason: 'missingEntry',
           currentKmh: fix.speedMps * 3.6,
+          sectionId: section.id,
+          sectionName: section.name,
+          highway: section.highway,
+          direction: section.direction,
+          entryLabel: section.entryLabel,
+          exitLabel: section.exitLabel,
+          lengthMeters: section.lengthMeters,
+          hasTunnels: section.hasTunnels,
         );
       }
       _enteredMs = entry;
@@ -226,6 +261,15 @@ final class _Tracker {
         currentKmh: fix.speedMps * 3.6,
         remainingMeters: length - distance,
         limitKmh: section.limitKmh,
+        sectionId: section.id,
+        sectionName: section.name,
+        highway: section.highway,
+        direction: section.direction,
+        entryLabel: section.entryLabel,
+        exitLabel: section.exitLabel,
+        lengthMeters: section.lengthMeters,
+        elapsedSeconds: 0.0,
+        hasTunnels: section.hasTunnels,
       );
     }
     final entryTime = _enteredMs!;
@@ -243,6 +287,15 @@ final class _Tracker {
         averageKmh: 3600 * length / (exit - entryTime),
         remainingMeters: 0,
         progress: 1,
+        sectionId: section.id,
+        sectionName: section.name,
+        highway: section.highway,
+        direction: section.direction,
+        entryLabel: section.entryLabel,
+        exitLabel: section.exitLabel,
+        lengthMeters: section.lengthMeters,
+        elapsedSeconds: (exit - entryTime) / 1000.0,
+        hasTunnels: section.hasTunnels,
       );
     }
     final elapsed = fix._time - entryTime;
@@ -263,6 +316,15 @@ final class _Tracker {
       progress: distance / length,
       remainingMeters: length - distance,
       limitKmh: limit,
+      sectionId: section.id,
+      sectionName: section.name,
+      highway: section.highway,
+      direction: section.direction,
+      entryLabel: section.entryLabel,
+      exitLabel: section.exitLabel,
+      lengthMeters: section.lengthMeters,
+      elapsedSeconds: elapsed / 1000.0,
+      hasTunnels: section.hasTunnels,
     );
   }
 

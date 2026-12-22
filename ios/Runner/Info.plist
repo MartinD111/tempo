@@ -27,7 +27,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Tempo uses precise location during a drive to show your speed and test section detection, even when your screen is locked. Your route stays on this device.</string>
+	<string>Tempo uses precise location during a drive to show live and average section speed, including while your screen is locked. All calculations and drive history stay locally on this device.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>
@@ -73,6 +73,6 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Tempo uses background location to test automatic drive detection when the app is closed and to check GPS accuracy after you leave a stop.</string>
+	<string>Tempo uses background location only if you enable automatic drive detection so it can detect motorway section entry even when the app is closed. All data stays locally on this device.</string>
 </dict>
 </plist>

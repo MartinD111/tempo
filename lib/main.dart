@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/theme/app_theme.dart';
 import 'features/drive/drive_screen.dart';
+import 'features/onboarding/onboarding_screen.dart';
 import 'tracking/session.dart';
 import 'tracking/tracking_port.dart';
 
@@ -25,6 +26,8 @@ class TempoApp extends StatefulWidget {
 class _TempoAppState extends State<TempoApp> with WidgetsBindingObserver {
   late final Session session = Session(widget.port);
   bool dark = true;
+  bool _prefsLoaded = false;
+  bool _onboardingDone = false;
   late bool sl =
       (widget.locale ?? WidgetsBinding.instance.platformDispatcher.locale)
           .languageCode ==
@@ -42,16 +45,39 @@ class _TempoAppState extends State<TempoApp> with WidgetsBindingObserver {
     try {
       final p = await SharedPreferences.getInstance();
       await p.reload();
+      await session.history.load(p);
       if (!mounted) return;
       setState(() {
         prefs = p;
         dark = p.getBool('pref_dark_mode') ?? true;
         session.sl = sl = p.getBool('tempoSl') ?? sl;
         session.alerts = p.getBool('tempoAlerts') ?? false;
+        _onboardingDone = p.getBool('pref_onboarding_done') ?? false;
+        _prefsLoaded = true;
       });
+    } on Exception {
+      if (mounted) {
+        setState(() {
+          session.issue = Issue.unavailable;
+          _prefsLoaded = true;
+        });
+      }
+    }
+  }
+
+  Future<void> _completeOnboarding() async {
+    if (mounted) setState(() => _onboardingDone = true);
+    try {
+      final p = prefs ?? await SharedPreferences.getInstance();
+      prefs = p;
+      await p.setBool('pref_onboarding_done', true);
     } on Exception {
       if (mounted) setState(() => session.issue = Issue.unavailable);
     }
+  }
+
+  void _replayOnboarding() {
+    setState(() => _onboardingDone = false);
   }
 
   Future<void> save({bool? night, bool? slovene}) async {
@@ -97,6 +123,22 @@ class _TempoAppState extends State<TempoApp> with WidgetsBindingObserver {
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     supportedLocales: const [Locale('sl'), Locale('en')],
     locale: Locale(sl ? 'sl' : 'en'),
-    home: DriveScreen(session: session, save: save),
+    home: !_prefsLoaded
+        ? Scaffold(
+            backgroundColor: dark
+                ? GlassThemeTokens.dark.bg
+                : GlassThemeTokens.light.bg,
+          )
+        : !_onboardingDone
+        ? OnboardingScreen(
+            session: session,
+            save: save,
+            onComplete: _completeOnboarding,
+          )
+        : DriveScreen(
+            session: session,
+            save: save,
+            onReplayOnboarding: _replayOnboarding,
+          ),
   );
 }

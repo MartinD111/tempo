@@ -1,7 +1,11 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/spring_press.dart';
 import '../../tracking/session.dart';
+import '../legal/legal_documents.dart';
 import '../strings.dart';
 
 Future<void> disclose(BuildContext context, Session s, bool auto) async {
@@ -20,8 +24,8 @@ Future<void> disclose(BuildContext context, Session s, bool auto) async {
       content: Text(
         [
           t(
-            'Tempo uporablja natančno lokacijo za prikaz hitrosti GPS med vožnjo, tudi ob zaklenjenem zaslonu ali med uporabo druge aplikacije. Izračuni potekajo na telefonu.',
-            'Tempo uses precise location to show GPS speed during a drive, including while locked or using another app. Calculations stay on this phone.',
+            'Tempo uporablja natančno lokacijo za prikaz hitrosti GPS med vožnjo, tudi ob zaklenjenem zaslonu ali med uporabo druge aplikacije. Izračuni in lokalna zgodovina ostanejo na telefonu.',
+            'Tempo uses precise location to show GPS speed during a drive, including while locked or using another app. Calculations and local history stay on this phone.',
           ),
           if (internal)
             t(
@@ -65,101 +69,387 @@ Future<void> disclose(BuildContext context, Session s, bool auto) async {
 }
 
 class Settings extends StatelessWidget {
-  const Settings({super.key, required this.session, required this.save});
+  const Settings({
+    super.key,
+    required this.session,
+    required this.save,
+    this.onReplayOnboarding,
+  });
   final Session session;
   final SaveSettings save;
+  final VoidCallback? onReplayOnboarding;
+
   @override
   Widget build(BuildContext context) {
     final t = context.words;
+    final glass = context.glass;
+    final safe = glass.semantic(SpeedStatus.safe);
+    final warn = glass.semantic(SpeedStatus.warn);
     final s = session;
     final a = s.access;
+    final isSl = Localizations.localeOf(context).languageCode == 'sl';
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SwitchListTile(
-          title: Text(t('Temni način', 'Dark mode')),
-          value: context.glass.isDark,
-          onChanged: (v) => save(night: v),
-        ),
-        SwitchListTile(
-          title: const Text('Slovenščina'),
-          subtitle: const Text('English / Slovenščina'),
-          value: Localizations.localeOf(context).languageCode == 'sl',
-          onChanged: (v) => save(slovene: v),
-        ),
-        const Divider(),
-        SwitchListTile(
-          title: Text(t('Opozorila', 'Alerts')),
-          value: s.alerts && a.notifications,
-          onChanged: s.busy
-              ? null
-              : (v) async {
-                  await s.enableAlerts(v);
-                  await save();
-                },
-          subtitle: Text(
-            t(
-              'Za preizkus obvestil se ustavi na varnem.',
-              'Park safely before testing notifications.',
-            ),
-          ),
-        ),
-        if (a.notifications)
-          TextButton.icon(
-            onPressed: s.busy ? null : () => s.testAlert(false),
-            icon: const Icon(Icons.notifications_none),
-            label: Text(t('Preizkusi obvestilo', 'Test notification')),
-          ),
-        if (internal) ...[
-          TextButton.icon(
-            onPressed: s.busy ? null : () => s.testAlert(true),
-            icon: const Icon(Icons.volume_up_outlined),
-            label: Text(t('Preizkusi govor', 'Test speech')),
-          ),
-          const Divider(),
-          SwitchListTile(
-            title: Text(t('Samodejni preizkus', 'Automatic experiment')),
-            value: a.optedIn,
-            onChanged: s.busy || (!a.supported && !a.optedIn)
-                ? null
-                : (v) => v ? disclose(context, s, true) : s.automatic(false),
-            subtitle: Text(
-              !a.supported
-                  ? t(
-                      'Na tej napravi ni na voljo.',
-                      'Unavailable on this device.',
-                    )
-                  : a.automatic
-                  ? t(
-                      'Sprožilec registriran. Zanesljivost še ni preverjena.',
-                      'Trigger registered. Reliability is unverified.',
-                    )
-                  : a.optedIn
-                  ? t('Registracija ni potrjena.', 'Registration unconfirmed.')
-                  : t(
-                      'Preveri prebujanje GPS brez merjenja odseka.',
-                      'Test GPS wake-up without measuring a section.',
-                    ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(
-              t(
-                'Brez povezave se sprožilec lahko zakasni. Način osredotočenosti lahko utiša obvestila.',
-                'Offline wake-ups may be delayed. Focus can silence alerts.',
+        // Group 1: VIDEZ IN JEZIK
+        _GroupHeader(t('VIDEZ IN JEZIK', 'APPEARANCE & LANGUAGE')),
+        _InsetGroup(
+          children: [
+            _SettingsRow(
+              icon: glass.isDark ? LucideIcons.moon : LucideIcons.sun,
+              iconBg: const Color(0xFF5856D6),
+              title: t('Temni način', 'Dark mode'),
+              trailing: CupertinoSwitch(
+                value: glass.isDark,
+                activeTrackColor: safe.base,
+                onChanged: (v) => save(night: v),
               ),
-              style: TextStyle(color: context.glass.sub),
+            ),
+            _SettingsRow(
+              icon: LucideIcons.globe,
+              iconBg: glass.blue,
+              title: 'Slovenščina',
+              subtitle: 'English / Slovenščina',
+              trailing: CupertinoSwitch(
+                value: isSl,
+                activeTrackColor: safe.base,
+                onChanged: (v) => save(slovene: v),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+
+        // Group 2: OPOZORILA
+        _GroupHeader(t('OPOZORILA', 'ALERTS')),
+        _InsetGroup(
+          children: [
+            _SettingsRow(
+              icon: LucideIcons.volume2,
+              iconBg: safe.base,
+              title: t('Opozorila', 'Alerts'),
+              trailing: CupertinoSwitch(
+                value: s.alerts && a.notifications,
+                activeTrackColor: safe.base,
+                onChanged: s.busy
+                    ? null
+                    : (v) async {
+                        await s.enableAlerts(v);
+                        await save();
+                      },
+              ),
+            ),
+            if (a.notifications)
+              _SettingsRow(
+                icon: LucideIcons.bellRing,
+                iconBg: warn.base,
+                title: t('Preizkusi obvestilo', 'Test notification'),
+                onTap: s.busy ? null : () => s.testAlert(false),
+                trailing: Text(
+                  t('Pošlji', 'Send'),
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: glass.blue,
+                  ),
+                ),
+              ),
+            if (internal)
+              _SettingsRow(
+                icon: LucideIcons.mic,
+                iconBg: const Color(0xFFFF375F),
+                title: t('Preizkusi govor', 'Test speech'),
+                onTap: s.busy ? null : () => s.testAlert(true),
+                trailing: Text(
+                  t('Predvajaj', 'Play'),
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: glass.blue,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        _GroupFooter(
+          t(
+            'Za preizkus obvestil se ustavi na varnem.',
+            'Park safely before testing notifications.',
+          ),
+        ),
+        const SizedBox(height: 20),
+
+        // Group 3: SAMODEJNI PREIZKUS (debug only)
+        if (internal) ...[
+          _GroupHeader(t('RAZVOJNO TESTIRANJE', 'DEBUG EXPERIMENT')),
+          _InsetGroup(
+            children: [
+              _SettingsRow(
+                icon: LucideIcons.sparkles,
+                iconBg: const Color(0xFF8E8E93),
+                title: t('Samodejni preizkus', 'Automatic experiment'),
+                subtitle: !a.supported
+                    ? t(
+                        'Na tej napravi ni na voljo.',
+                        'Unavailable on this device.',
+                      )
+                    : a.automatic
+                    ? t(
+                        'Sprožilec registriran. Zanesljivost še ni preverjena.',
+                        'Trigger registered. Reliability is unverified.',
+                      )
+                    : a.optedIn
+                    ? t('Registracija ni potrjena.', 'Registration unconfirmed.')
+                    : t(
+                        'Preveri prebujanje GPS brez merjenja odseka.',
+                        'Test GPS wake-up without measuring a section.',
+                      ),
+                trailing: CupertinoSwitch(
+                  value: a.optedIn,
+                  activeTrackColor: safe.base,
+                  onChanged: s.busy || (!a.supported && !a.optedIn)
+                      ? null
+                      : (v) =>
+                            v ? disclose(context, s, true) : s.automatic(false),
+                ),
+              ),
+            ],
+          ),
+          _GroupFooter(
+            t(
+              'Brez povezave se sprožilec lahko zakasni. Način osredotočenosti lahko utiša obvestila.',
+              'Offline wake-ups may be delayed. Focus can silence alerts.',
             ),
           ),
+          const SizedBox(height: 20),
         ],
-        TextButton.icon(
-          onPressed: s.busy ? null : s.openSettings,
-          icon: const Icon(Icons.open_in_new),
-          label: Text(t('Nastavitve naprave', 'Device settings')),
+
+        // Group 4: NAPRAVA IN POMOČ
+        _GroupHeader(t('NAPRAVA IN POMOČ', 'DEVICE & HELP')),
+        _InsetGroup(
+          children: [
+            _SettingsRow(
+              icon: LucideIcons.slidersHorizontal,
+              iconBg: const Color(0xFF636366),
+              title: t('Nastavitve naprave', 'Device settings'),
+              onTap: s.busy ? null : s.openSettings,
+              trailing: Icon(
+                LucideIcons.chevronRight,
+                size: 16,
+                color: glass.tert,
+              ),
+            ),
+            if (onReplayOnboarding != null)
+              _SettingsRow(
+                icon: LucideIcons.compass,
+                iconBg: glass.blue,
+                title: t('Ponovi uvodni vodič', 'Replay onboarding'),
+                onTap: s.busy ? null : onReplayOnboarding,
+                trailing: Icon(
+                  LucideIcons.chevronRight,
+                  size: 16,
+                  color: glass.tert,
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 20),
+
+        // Group 5: PRAVNE INFORMACIJE
+        _GroupHeader(t('PRAVNE INFORMACIJE', 'LEGAL')),
+        _InsetGroup(
+          children: [
+            _SettingsRow(
+              icon: LucideIcons.shieldCheck,
+              iconBg: safe.base,
+              title: t('Politika zasebnosti', 'Privacy Policy'),
+              onTap: () =>
+                  showLegalDocument(context, LegalDocKind.privacyPolicy),
+              trailing: Icon(
+                LucideIcons.chevronRight,
+                size: 16,
+                color: glass.tert,
+              ),
+            ),
+            _SettingsRow(
+              icon: LucideIcons.fileText,
+              iconBg: const Color(0xFF8E8E93),
+              title: t('Pogoji uporabe', 'Terms of Service'),
+              onTap: () =>
+                  showLegalDocument(context, LegalDocKind.termsOfService),
+              trailing: Icon(
+                LucideIcons.chevronRight,
+                size: 16,
+                color: glass.tert,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        Center(
+          child: Text(
+            t(
+              'TEMPO 1.0 · 100 % lokalno · AMS d.o.o.',
+              'TEMPO 1.0 · 100% local · AMS d.o.o.',
+            ),
+            style: TextStyle(fontSize: 11.5, color: glass.tert),
+          ),
         ),
       ],
     );
+  }
+}
+
+class _GroupHeader extends StatelessWidget {
+  const _GroupHeader(this.label);
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.4,
+          color: context.glass.sub,
+        ),
+      ),
+    );
+  }
+}
+
+class _GroupFooter extends StatelessWidget {
+  const _GroupFooter(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 11.5,
+          height: 1.35,
+          color: context.glass.sub,
+        ),
+      ),
+    );
+  }
+}
+
+class _InsetGroup extends StatelessWidget {
+  const _InsetGroup({required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final glass = context.glass;
+    return Container(
+      decoration: BoxDecoration(
+        color: glass.card,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: glass.border, width: 0.75),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: List<Widget>.generate(children.length, (int i) {
+          return Column(
+            children: [
+              if (i > 0)
+                Divider(
+                  height: 0.5,
+                  thickness: 0.5,
+                  indent: 54,
+                  color: glass.border,
+                ),
+              children[i],
+            ],
+          );
+        }),
+      ),
+    );
+  }
+}
+
+class _SettingsRow extends StatelessWidget {
+  const _SettingsRow({
+    required this.icon,
+    required this.iconBg,
+    required this.title,
+    required this.trailing,
+    this.subtitle,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final Color iconBg;
+  final String title;
+  final String? subtitle;
+  final Widget trailing;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final glass = context.glass;
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      child: Row(
+        children: [
+          Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              color: iconBg,
+              borderRadius: BorderRadius.circular(7),
+            ),
+            alignment: Alignment.center,
+            child: Icon(icon, size: 15, color: Colors.white),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w500,
+                    color: glass.text,
+                  ),
+                ),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 1),
+                  Text(
+                    subtitle!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      height: 1.3,
+                      color: glass.sub,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          trailing,
+        ],
+      ),
+    );
+
+    if (onTap == null) return content;
+    return SpringPress(onTap: onTap, child: content);
   }
 }
 

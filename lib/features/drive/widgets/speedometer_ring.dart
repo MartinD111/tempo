@@ -13,6 +13,7 @@ class SpeedometerRing extends StatelessWidget {
     required this.isActive,
     required this.status,
     this.manualDriveActive = true,
+    this.label,
   });
 
   final double ringFraction;
@@ -20,6 +21,7 @@ class SpeedometerRing extends StatelessWidget {
   final bool isActive;
   final SpeedStatus status;
   final bool manualDriveActive;
+  final String? label;
 
   @override
   Widget build(BuildContext context) {
@@ -79,9 +81,10 @@ class SpeedometerRing extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 Text(
-                  isActive
-                      ? context.words('POVPREČNA HITROST', 'AVERAGE SPEED')
-                      : context.words('GPS HITROST', 'GPS SPEED'),
+                  label ??
+                      (isActive
+                          ? context.words('POVPREČNA HITROST', 'AVERAGE SPEED')
+                          : context.words('GPS HITROST', 'GPS SPEED')),
                   style: AppTypography.heroLabel(glass.sub),
                 ),
                 const SizedBox(height: 4),
