@@ -209,6 +209,11 @@ class _SectionRow extends StatelessWidget {
                         color: glass.sub,
                       ),
                     ),
+                    if (!section.measurementEnabled)
+                      Text(
+                        t('Merjenje začasno izklopljeno', 'Measurement paused'),
+                        style: TextStyle(fontSize: 12, color: glass.sub),
+                      ),
                     if (section.hasTunnels)
                       Container(
                         padding: const EdgeInsets.symmetric(

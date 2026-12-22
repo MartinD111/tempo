@@ -2,7 +2,7 @@
 
 Internal Flutter app for iOS 17+ and Android 10+. Use **Demo drive** (Slovenian **Demo vožnja**) on the first screen to play a fictional GPS route offline. The demo never prompts for location or sends system alerts. End it to return to setup. If automatic testing is armed, turn it off first.
 
-**Start drive** shows a disclosure and requests precise foreground access. The current build shows GPS speed only. No road has passed the verification gate. It cannot certify a real section result. Stop in the app or via the Android notification. End the drive before changing settings. Follow posted signs, temporary restrictions and road conditions.
+**Start drive** requests native location permission when needed. On iOS, tap **Start drive** again if the request times out. Manage an existing grant under **Settings → Location access**. Use **Stop drive** at the top of the drive screen or the Android notification. Section readings are informational. Follow posted signs, temporary restrictions and road conditions.
 
 ## Local development
 

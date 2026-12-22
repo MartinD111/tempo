@@ -102,6 +102,11 @@ class _DriveScreenState extends State<DriveScreen> {
                               ? () => diagnostics(context, s)
                               : null,
                         ),
+                      if (s.active)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                          child: _StopButton(s),
+                        ),
                       Expanded(
                         child: LayoutBuilder(
                           builder: (context, c) => SingleChildScrollView(
@@ -182,6 +187,7 @@ class _Drive extends StatelessWidget {
     final glass = context.glass;
     final t = context.words;
     final r = s.reading;
+    final activeSections = s.catalog.where((s) => s.measurementEnabled).length;
     final status = switch (r.phase) {
       SectionPhase.idle =>
         s.access.validating
@@ -315,22 +321,15 @@ class _Drive extends StatelessWidget {
                     ),
                     child: Row(
                       children: [
-                        Icon(
-                          LucideIcons.radar,
-                          size: 18,
-                          color: glass.blue,
-                        ),
+                        Icon(LucideIcons.radar, size: 18, color: glass.blue),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
                             t(
-                              'Čakanje na vstop v odsek A1/A2 (${s.catalog.length} aktivnih odsekov).',
-                              'Waiting for A1/A2 section entry (${s.catalog.length} active sections).',
+                              'Čakanje na vstop v odsek A1/A2 ($activeSections aktivnih odsekov).',
+                              'Waiting for A1/A2 section entry ($activeSections active sections).',
                             ),
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: glass.sub,
-                            ),
+                            style: TextStyle(fontSize: 13, color: glass.sub),
                           ),
                         ),
                       ],
@@ -350,10 +349,20 @@ class _Drive extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: TextStyle(color: glass.sub),
                 ),
-                const SizedBox(height: 16),
-              ],
-              _ManualButton(s),
-              if (!s.active) ...[
+              ] else ...[
+                if (s.access.permission == 'denied')
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Text(
+                      t(
+                        'Tempo uporablja natančno lokacijo za merjenje hitrosti med vožnjo, tudi ob zaklenjenem zaslonu. Podatke o lokaciji obdeluje na tej napravi.',
+                        'Tempo uses precise location to measure your speed during a drive, including while the screen is locked. It processes location data on this device.',
+                      ),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: glass.sub),
+                    ),
+                  ),
+                _StartButton(s),
                 const SizedBox(height: 10),
                 _DemoCard(s, null),
               ],
@@ -365,41 +374,26 @@ class _Drive extends StatelessWidget {
   }
 }
 
-class _ManualButton extends StatelessWidget {
-  const _ManualButton(this.s);
+class _StartButton extends StatelessWidget {
+  const _StartButton(this.s);
   final Session s;
   @override
   Widget build(BuildContext context) {
     final glass = context.glass;
     final t = context.words;
     final safe = glass.semantic(SpeedStatus.safe);
-    final over = glass.semantic(SpeedStatus.over);
-    final isRunning = s.active;
-    final label = s.demo
-        ? t('Končaj predstavitev', 'End demo')
-        : s.access.validating
-        ? t('Izklopi preizkus', 'Disable experiment')
-        : isRunning
-        ? t('Končaj vožnjo', 'Stop drive')
-        : t('Začni vožnjo', 'Start drive');
+    final label = t('Začni vožnjo', 'Start drive');
     return RiseIn(
       child: SpringPress(
-        onTap: s.busy
-            ? null
-            : isRunning
-            ? s.stop
-            : () => disclose(context, s, false),
+        onTap: s.busy ? null : s.manual,
         semanticLabel: label,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 300),
           constraints: const BoxConstraints(minHeight: 52),
           padding: const EdgeInsets.symmetric(horizontal: 14),
           decoration: BoxDecoration(
-            color: isRunning ? glass.card : safe.base,
+            color: safe.base,
             borderRadius: BorderRadius.circular(18),
-            border: isRunning
-                ? Border.all(color: glass.border, width: 0.75)
-                : null,
           ),
           child: Row(
             children: <Widget>[
@@ -407,16 +401,14 @@ class _ManualButton extends StatelessWidget {
                 width: 30,
                 height: 30,
                 decoration: BoxDecoration(
-                  color: isRunning
-                      ? over.soft
-                      : Colors.white.withValues(alpha: 0.22),
+                  color: Colors.white.withValues(alpha: 0.22),
                   borderRadius: BorderRadius.circular(9),
                 ),
                 alignment: Alignment.center,
-                child: Icon(
-                  isRunning ? LucideIcons.square : LucideIcons.play,
+                child: const Icon(
+                  LucideIcons.play,
                   size: 14,
-                  color: isRunning ? over.text : Colors.white,
+                  color: Colors.white,
                 ),
               ),
               const SizedBox(width: 12),
@@ -425,24 +417,70 @@ class _ManualButton extends StatelessWidget {
                   label,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w600,
-                    color: isRunning ? glass.text : Colors.white,
+                    color: Colors.white,
                   ),
                 ),
               ),
               const SizedBox(width: 8),
               Text(
-                isRunning
-                    ? t('Ustavi', 'Stop')
-                    : t('Ročni način', 'Manual mode'),
+                t('Ročni način', 'Manual mode'),
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
-                  color: isRunning
-                      ? over.text
-                      : Colors.white.withValues(alpha: 0.90),
+                  color: Colors.white.withValues(alpha: 0.90),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StopButton extends StatelessWidget {
+  const _StopButton(this.s);
+  final Session s;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.words;
+    final label = s.demo
+        ? t('Končaj predstavitev', 'End demo')
+        : s.access.validating
+        ? t('Izklopi preizkus', 'Disable experiment')
+        : t('Končaj vožnjo', 'Stop drive');
+
+    return SizedBox(
+      width: double.infinity,
+      child: SpringPress(
+        onTap: s.busy ? null : s.stop,
+        semanticLabel: label,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 60),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            color: s.busy ? context.glass.sub : const Color(0xFFB91C1C),
+            borderRadius: BorderRadius.circular(18),
+          ),
+          alignment: Alignment.center,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(LucideIcons.square, size: 20, color: Colors.white),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
                 ),
               ),
             ],

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +15,57 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({'pref_onboarding_done': true});
     port = FakeTrackingPort();
+  });
+  testWidgets('Startup displays valid history beside malformed stored rows', (
+    t,
+  ) async {
+    t.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    t.view.physicalSize = const Size(414, 896);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final old = {
+      'id': 'old',
+      'sectionName': 'Older drive',
+      'averageSpeedKmh': 95,
+      'speedLimitKmh': 100.0,
+      'completedAt': '2026-12-20T10:00:00Z',
+    };
+    final raw = jsonEncode([
+      {...old, 'id': 'bad-date', 'completedAt': 'yesterday'},
+      old,
+      {...old, 'id': 'bad-number', 'averageSpeedKmh': '90'},
+      {'id': 'missing-fields'},
+      {...old, 'id': 'bad-id', 'sectionName': false},
+      null,
+      {
+        ...old,
+        'id': 'recent',
+        'sectionId': 'a1-podmilj-locica-mb',
+        'sectionName': 'Recent drive',
+        'highway': 'A1',
+        'direction': 'smer Maribor',
+        'lengthMeters': 11906,
+        'durationSeconds': 400,
+        'completedAt': '2026-12-21T11:00:00Z',
+      },
+    ]);
+    SharedPreferences.setMockInitialValues({
+      'pref_onboarding_done': true,
+      'tempo_drive_history_v1': raw,
+    });
+
+    await t.pumpWidget(TempoApp(port: port, locale: const Locale('en')));
+    await t.pumpAndSettle();
+    expect(find.text('Start drive'), findsOneWidget);
+    await t.tap(find.text('History'));
+    await t.pumpAndSettle();
+    expect(find.text('Recent drive'), findsOneWidget);
+    expect(find.text('Older drive'), findsOneWidget);
+    expect(find.text('bad-number'), findsNothing);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('tempo_drive_history_v1'), raw);
   });
   testWidgets('Demo plays without prompts, even after denial', (t) async {
     t.platformDispatcher.accessibilityFeaturesTestValue =
@@ -30,8 +83,11 @@ void main() {
     expect(port.requests, isEmpty);
     await t.tap(find.text('Start drive'));
     await t.pumpAndSettle();
-    expect(port.requests, isEmpty);
-    await t.tap(find.text('Continue'));
+    expect(port.requests, ['requestPermission']);
+    expect(find.text('Open settings'), findsOneWidget);
+    port.values['permission'] = 'deniedForever';
+    await t.ensureVisible(find.text('Start drive'));
+    await t.tap(find.text('Start drive'));
     await t.pumpAndSettle();
     expect(port.requests, ['requestPermission']);
     expect(find.text('Open settings'), findsOneWidget);
@@ -89,6 +145,11 @@ void main() {
     expect(find.text('Politika zasebnosti'), findsOneWidget);
     expect(find.text('Pogoji uporabe'), findsOneWidget);
     expect(port.requests, isEmpty);
+    await t.ensureVisible(find.text('Politika zasebnosti'));
+    await t.tap(find.text('Politika zasebnosti'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Frenkova ulica 23'), findsOneWidget);
+    expect(find.textContaining('info@amssolutions.biz'), findsWidgets);
   });
   test(
     'revocation stops manual tracking and settings return never prompts',
@@ -105,6 +166,8 @@ void main() {
       expect(port.stops, 1);
       await s.refresh();
       expect(port.requests, isEmpty);
+      await s.manageLocation();
+      expect(port.requests, ['openAppSettings']);
     },
   );
   test(

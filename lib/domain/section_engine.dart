@@ -32,16 +32,12 @@ final class PositionFix {
   int get _time => monotonicMs ?? timestampMs;
   GeoPoint get _point => GeoPoint(latitude, longitude);
 
-  String? get _rejection {
-    final age = receivedMs - timestampMs;
-    if (age < 0 || age > 3000) return 'stale';
-    if (!_point._valid || !(accuracyMeters > 0 && accuracyMeters <= 12)) {
-      return 'accuracy';
-    }
-    if (!(speedMps >= 0 && speedMps <= 70)) return 'speed';
-    if (_time < 0) return 'clock';
-    return null;
-  }
+  bool get _hasReportedPosition =>
+      _point._valid && accuracyMeters.isFinite && accuracyMeters > 0;
+  bool get _hasPosition => _hasReportedPosition && accuracyMeters <= 12;
+  static const _maxSpeedMps = 70;
+  bool get _hasSpeed => speedMps >= 0 && speedMps <= _maxSpeedMps;
+  bool get _hasHeading => headingDeg >= 0 && headingDeg < 360;
 }
 
 enum SectionPhase {
@@ -101,8 +97,13 @@ final class SectionReading {
 /// One instance per drive, one independent crossing history per direction.
 final class SectionEngine {
   SectionEngine(List<RoadSection> sections)
-    : _trackers = sections.map(_Tracker.new).toList(growable: false);
+    : _sections = List.unmodifiable(sections),
+      _trackers = sections
+          .where((section) => section.measurementEnabled)
+          .map(_Tracker.new)
+          .toList(growable: false);
 
+  final List<RoadSection> _sections;
   final List<_Tracker> _trackers;
   PositionFix? _last;
 
@@ -114,7 +115,15 @@ final class SectionEngine {
     return SectionReading(SectionPhase.degraded, reason: reason);
   }
 
-  SectionReading add(PositionFix fix) {
+  /// Invalidates gate interpolation after a delivery timeout. The next sensor
+  /// time, rather than the UI timer, decides whether the section can resume.
+  void breakContinuity() {
+    for (final tracker in _trackers) {
+      tracker.breakBoundary();
+    }
+  }
+
+  SectionReading add(PositionFix fix, {int? nowMs}) {
     final last = _last;
     if (last != null) {
       if (fix.timestampMs == last.timestampMs &&
@@ -132,15 +141,45 @@ final class SectionEngine {
         return _reject('clock');
       }
     }
-    final rejection = fix._rejection;
-    if (rejection != null) return _reject(rejection);
+    final receiptAge = fix.receivedMs - fix.timestampMs;
+    final age = (nowMs ?? fix.receivedMs) - fix.timestampMs;
+    if (fix._time < 0 || age < 0 || receiptAge < 0) return _reject('clock');
     _last = fix;
-    final candidates = <SectionReading>[];
+
+    // Late samples advance the observed clock but cannot match the route.
+    String? rejection;
+    if (nowMs != null && age > 3000) {
+      rejection = 'late';
+    } else if (receiptAge > 3000) {
+      rejection = 'stale';
+    } else if (!fix._hasPosition) {
+      rejection = 'accuracy';
+    }
+    if (rejection != null) {
+      final coarse = rejection == 'accuracy' && fix._hasReportedPosition;
+      for (final tracker in _trackers) {
+        tracker.degrade(fix._time, coarseFix: coarse ? fix : null);
+      }
+      return SectionReading(
+        SectionPhase.degraded,
+        reason: rejection,
+        currentKmh:
+            rejection == 'accuracy' && fix._point._valid && fix._hasSpeed
+            ? fix.speedMps * 3.6
+            : null,
+      );
+    }
+
+    final candidates = <({_Tracker tracker, SectionReading reading})>[];
     for (final tracker in _trackers) {
       final reading = tracker.add(fix);
-      if (reading != null) candidates.add(reading);
+      if (reading?.reason == 'ambiguous') return _reject('ambiguous');
+      if (reading != null) candidates.add((tracker: tracker, reading: reading));
     }
     if (candidates.isEmpty) {
+      if (!fix._hasSpeed) {
+        return const SectionReading(SectionPhase.degraded, reason: 'speed');
+      }
       return SectionReading(
         SectionPhase.idle,
         currentKmh: fix.speedMps * 3.6,
@@ -148,20 +187,46 @@ final class SectionEngine {
       );
     }
     // A following approach may overlap the previous section's exit.
-    final active = candidates.where((r) => r.phase != SectionPhase.approaching);
+    final active = candidates.where(
+      (candidate) => candidate.reading.phase != SectionPhase.approaching,
+    );
     if (active.length == 2) {
       // If the same sample brackets consecutive gates, keep the second
       // timer running and report the first result without double-alerting.
-      final end = active.where((r) => r.alert == 'exit').firstOrNull;
-      final start = active.where((r) => r.alert == 'enter').firstOrNull;
+      final end = active.where((c) => c.reading.alert == 'exit').firstOrNull;
+      final start = active.where((c) => c.reading.alert == 'enter').firstOrNull;
       if (end != null &&
           start != null &&
-          end.crossingMs! <= start.crossingMs! + 0.001) {
-        return end;
+          end.reading.crossingMs! <= start.reading.crossingMs! + 0.001) {
+        if (_hasCompetitor(fix, end.tracker, following: start.tracker)) {
+          return _reject('ambiguous');
+        }
+        return end.reading;
       }
     }
     if (active.length > 1) return _reject('ambiguous');
-    return active.firstOrNull ?? candidates.last;
+    final (tracker: tracker, reading: reading) =
+        active.firstOrNull ?? candidates.last;
+    if ((tracker._enteredMs != null ||
+            reading.phase == SectionPhase.completed) &&
+        _hasCompetitor(fix, tracker)) {
+      return _reject('ambiguous');
+    }
+    return reading;
+  }
+
+  bool _hasCompetitor(
+    PositionFix fix,
+    _Tracker selected, {
+    _Tracker? following,
+  }) {
+    // A direction awaiting portal verification can still overlap another road.
+    return _sections.any(
+      (section) =>
+          section != selected.section &&
+          section != following?.section &&
+          section._couldBeInterior(fix),
+    );
   }
 }
 
@@ -171,14 +236,51 @@ final class _Tracker {
   _Tracker(this.section);
 
   final RoadSection section;
+  static const _graceMs = 4000;
+  static const _tunnelGapMs = 120000;
+
   _Sample? _previous;
   double? _enteredMs;
   bool _warning = false;
+  bool _boundaryReady = false;
+  bool _qualityInterrupted = false;
 
   void reset() {
     _previous = null;
     _enteredMs = null;
     _warning = false;
+    _boundaryReady = false;
+    _qualityInterrupted = false;
+  }
+
+  void breakBoundary() {
+    _boundaryReady = false;
+    if (_enteredMs == null) _previous = null;
+  }
+
+  void degrade(int time, {PositionFix? coarseFix}) {
+    breakBoundary();
+    final trusted = _previous;
+    if (trusted == null || time - trusted.fix._time > _graceMs) {
+      reset();
+      return;
+    }
+    if (coarseFix != null) {
+      final elapsedSeconds = (time - trusted.fix._time) / 1000;
+      final accuracy = trusted.fix.accuracyMeters;
+      if (!section._canFollow(
+        coarseFix,
+        fromMeters: trusted.meters - math.max(5, accuracy),
+        toMeters:
+            trusted.meters +
+            elapsedSeconds * PositionFix._maxSpeedMps +
+            accuracy,
+      )) {
+        reset();
+        return;
+      }
+    }
+    _qualityInterrupted = true;
   }
 
   SectionReading _lost(String reason) {
@@ -187,32 +289,69 @@ final class _Tracker {
   }
 
   SectionReading? add(PositionFix fix) {
-    final distance = section._project(fix);
-    final previous = _previous;
+    final entered = _enteredMs != null;
+    final (meters: distance, reason: reason) = section._project(
+      fix,
+      allowInteriorMatch: entered,
+    );
     if (distance == null) {
-      if (_enteredMs != null) return _lost('routeLost');
+      if (reason == 'ambiguous') return _lost(reason);
+      if (entered) return _lost(reason);
       reset();
       return null;
     }
+
+    final previous = _previous;
+    final boundary = _boundaryReady ? previous : null;
     final current = (fix: fix, meters: distance);
-    _previous = current;
+    var tunnelGap = false;
     if (previous != null) {
-      final dt = (fix._time - previous.fix._time) / 1000;
+      final elapsed = fix._time - previous.fix._time;
       final delta = distance - previous.meters;
       if (delta < -math.max(5, fix.accuracyMeters) ||
-          delta > dt * 70 + fix.accuracyMeters + previous.fix.accuracyMeters) {
+          delta >
+              elapsed / 1000 * PositionFix._maxSpeedMps +
+                  fix.accuracyMeters +
+                  previous.fix.accuracyMeters) {
         return _lost('outlier');
       }
-      if (dt > 4) {
-        // Bound even the closed-route exception to two minutes.
-        if (dt > 120 ||
+      if (elapsed > _graceMs) {
+        if (_qualityInterrupted ||
+            elapsed > _tunnelGapMs ||
             !section.unambiguous ||
+            reason == 'weakProjection' ||
+            !fix._hasSpeed ||
+            distance <= 0 ||
             distance >= section.lengthMeters) {
           return _lost('gap');
         }
-        // Never interpolate a boundary across a tunnel, even on a closed road.
-        return const SectionReading(SectionPhase.degraded, reason: 'gap');
+        tunnelGap = true;
       }
+    }
+    if (!fix._hasSpeed || reason == 'weakProjection') {
+      degrade(fix._time);
+      return entered
+          ? SectionReading(
+              SectionPhase.degraded,
+              reason: fix._hasSpeed ? reason : 'speed',
+              currentKmh: fix._hasSpeed ? fix.speedMps * 3.6 : null,
+            )
+          : null;
+    }
+    if (entered &&
+        boundary == null &&
+        (distance <= 0 || distance >= section.lengthMeters)) {
+      return _lost('gap');
+    }
+    _previous = current;
+    _boundaryReady = true;
+    _qualityInterrupted = false;
+    if (tunnelGap) {
+      return SectionReading(
+        SectionPhase.degraded,
+        reason: 'gap',
+        currentKmh: fix.speedMps * 3.6,
+      );
     }
     if (distance < 0) {
       if (_enteredMs != null) return _lost('reversed');
@@ -235,7 +374,7 @@ final class _Tracker {
     final length = section.lengthMeters;
     if (_enteredMs == null) {
       if (distance >= length) return null;
-      final entry = _crossing(previous, current, 0, section.entry);
+      final entry = _crossing(boundary, current, 0, section.entry);
       if (entry == null) {
         return SectionReading(
           SectionPhase.missedEntry,
@@ -274,7 +413,7 @@ final class _Tracker {
     }
     final entryTime = _enteredMs!;
     if (distance >= length) {
-      final exit = _crossing(previous, current, length, section.exit);
+      final exit = _crossing(boundary, current, length, section.exit);
       if (exit == null || exit <= entryTime) return _lost('missingExit');
       reset();
       return SectionReading(

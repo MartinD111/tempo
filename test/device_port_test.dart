@@ -1,9 +1,38 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sekcijsko_merjenje/tracking/tracking_port.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets(
+    'a stalled iOS snapshot times out and can be retried',
+    (tester) async {
+      const methods = MethodChannel('si.sekcijsko.app/native_engine');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final stalled = Completer<Map<String, Object?>>();
+      var calls = 0;
+      messenger.setMockMethodCallHandler(methods, (_) async {
+        if (++calls == 1) return stalled.future;
+        return {'permission': 'granted'};
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(methods, null));
+
+      final port = DevicePort();
+      final failed = expectLater(
+        port.snapshot(),
+        throwsA(isA<TimeoutException>()),
+      );
+      await tester.pump(const Duration(seconds: 5));
+      await failed;
+      expect((await port.snapshot()).precise, isTrue);
+      stalled.complete({'permission': 'denied'});
+      await tester.pump();
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.iOS}),
+  );
   test(
     'native contract preserves units and passes explicit opt-out, recover and alerts',
     () async {

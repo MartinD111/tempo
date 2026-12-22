@@ -1,0 +1,49 @@
+Politika zasebnosti aplikacije Tempo
+
+Zadnja posodobitev 22. decembra 2026
+
+1. Upravljavec
+
+Upravljavec je AMS Solutions, razvoj in inovacije d.o.o., Frenkova ulica 23, 6280 Ankaran, Slovenija, matična številka 7511744000, davčna številka 58144498. Za vprašanja o zasebnosti ali za uveljavljanje pravic nam pišite na info@amssolutions.biz.
+
+Ta politika velja za mobilno aplikacijo Tempo in podporo uporabnikom Tempa. Za uporabo aplikacije ne potrebujete uporabniškega računa.
+
+2. Lokacija in izračun hitrosti
+
+Ko zaženete ročno vožnjo in dovolite dostop do natančne lokacije, aplikacija uporablja koordinate, čas meritve, hitrost, smer gibanja in natančnost lokacijskega signala. Na napravi izračuna prikaz trenutne hitrosti, zazna vstop na podprti odsek in izstop z njega ter, ko so podatki dovolj zanesljivi, izračuna povprečno hitrost. Obdelava je potrebna za izvedbo funkcije, ki jo zahtevate, v skladu s členom 6(1)(b) Splošne uredbe o varstvu podatkov (GDPR).
+
+Začeta vožnja se lahko nadaljuje, ko preklopite v drugo aplikacijo ali zaklenete zaslon. Končate jo z gumbom za konec vožnje. Dostop do lokacije lahko omejite ali izklopite v sistemskih nastavitvah. Brez natančne lokacije so meritve med vožnjo nedostopne. Predstavitvena vožnja uporablja izmišljeno pot in deluje brez dovoljenja za lokacijo.
+
+3. Hramba na napravi in izbris
+
+Posamezne točke GPS so med vožnjo začasno v delovnem pomnilniku. Aplikacija ne hrani surove sledi GPS. AMS Solutions iz aplikacije ne prejema koordinat, meritev hitrosti ali zgodovine voženj. Tempo ne uporablja oglaševalskih sledilnikov ali analitike uporabe.
+
+V zavihku Zgodovina se shranijo rezultati zaključenih meritev. Zapis vsebuje podatke o odseku in smeri, dolžino, omejitev hitrosti, izračunano povprečno hitrost ter čas in trajanje meritve. Na napravi se hrani do 200 zapisov. Ob preseženi omejitvi se najstarejši zapisi odstranijo. Posamezne zapise ali celotno zgodovino lahko izbrišete v aplikaciji. Na napravi se hranijo tudi nastavitve, kot so jezik, videz in izbira opozoril.
+
+Tempo zgodovine ne sinhronizira na strežnik. Nastavitve naprave lahko omogočajo, da sistemska varnostna kopija, na primer iCloud Backup, zajame tudi podatke aplikacije. Brisanje zgodovine v Tempu ne spremeni že ustvarjenih varnostnih kopij. Te upravljate v nastavitvah naprave.
+
+4. Obvestila in razvojne funkcije
+
+Opozorila Tempa so neobvezna in se ustvarijo na napravi. Njihovo prikazovanje lahko spremenite v aplikaciji ali sistemskih nastavitvah.
+
+V razvojnih različicah lahko posebej omogočite samodejni preizkus lokacije v ozadju. S privolitvijo omogočite uporabo zaznave gibanja ali registracijo območja okoli mesta, kjer vozilo miruje. Ob zaznanem premiku lahko sistem sproži kratko preverjanje lokacije. Preizkus lahko izklopite v aplikaciji ali prekličete dovoljenje v nastavitvah naprave. Pravna podlaga je privolitev po členu 6(1)(a) GDPR. Preklic ne vpliva na zakonitost obdelave pred preklicem.
+
+Razvojna različica lahko začasno prikaže tehnični dnevnik brez koordinat GPS. Dnevnik lahko sami kopirate v odložišče. Tempo ga ne pošilja samodejno.
+
+5. Podpora in prejemniki podatkov
+
+Če nam pišete, prejmemo vaš e-poštni naslov, vsebino sporočila in priloge, ki jih pošljete. Uporabimo jih za odgovor in odpravo prijavljene težave na podlagi zakonitega interesa za zagotavljanje podpore po členu 6(1)(f) GDPR. Če sporočilo potrebujemo za izpolnitev zakonske obveznosti, ga obdelamo na podlagi člena 6(1)(c) GDPR. Podatke hranimo do zaključka obravnave in dlje le, kadar to zahteva zakon ali jih potrebujemo za uveljavljanje ali obrambo zahtevkov. V tem primeru jih hranimo do izteka ustreznega zakonskega roka.
+
+Dostop do sporočil imajo osebe, ki obravnavajo podporo, in ponudniki e-poštnih storitev v obsegu, potrebnem za posredovanje in hrambo sporočil. Podatke posredujemo pristojnim organom, kadar to zahteva zakon. Če ponudnik e-pošte podatke obdeluje zunaj Evropskega gospodarskega prostora, prenos temelji na sklepu o ustreznosti ali ustreznih zaščitnih ukrepih po GDPR, kot so standardne pogodbene klavzule. Informacije o uporabljenih zaščitnih ukrepih lahko zahtevate na našem kontaktnem naslovu.
+
+Apple in Google upravljata svoje trgovine in sistemske storitve, ki jih uporabljate na napravi. Za obdelavo, ki jo izvajata za svoje namene, veljata njuni politiki zasebnosti.
+
+6. Vaše pravice
+
+V skladu z GDPR in Zakonom o varstvu osebnih podatkov (ZVOP-2) lahko zahtevate dostop do osebnih podatkov, popravek, izbris, omejitev obdelave ali prenosljivost, kadar so izpolnjeni zakonski pogoji. Obdelavi na podlagi zakonitega interesa lahko ugovarjate. Privolitev lahko kadar koli prekličete. Zahtevo pošljite na info@amssolutions.biz. Zgodovino voženj pregledate in izbrišete v aplikaciji, saj nam aplikacija teh podatkov ne pošilja.
+
+Pravico imate vložiti pritožbo pri Informacijskem pooblaščencu Republike Slovenije. Navodila so na https://www.ip-rs.si/varstvo-osebnih-podatkov/pravice-posameznika/.
+
+7. Spremembe politike
+
+Posodobljeno politiko z datumom zadnje spremembe objavimo na spletni strani Tempa. O spremembah, ki vplivajo na obdelavo vaših podatkov, vas obvestimo, kadar to zahteva zakon.

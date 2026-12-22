@@ -14,6 +14,7 @@ const internal = kDebugMode;
 
 enum Issue {
   denied,
+  locationTimeout,
   serviceDisabled,
   approximate,
   restricted,
@@ -31,8 +32,9 @@ class Session extends ChangeNotifier {
   final DriveHistoryStore history;
   List<RoadSection> catalog = const [];
   final SpeedSmoother _smoother = SpeedSmoother();
-  double? get displayCurrentKmh =>
-      reading.currentKmh == null ? null : _smoother.current ?? reading.currentKmh;
+  double? get displayCurrentKmh => reading.currentKmh == null
+      ? null
+      : _smoother.current ?? reading.currentKmh;
   int _recordSeq = 0;
   Access access = Access({});
   Issue? issue;
@@ -40,6 +42,7 @@ class Session extends ChangeNotifier {
   bool get running => access.running;
   bool get active => demo || running || access.validating;
   bool _closed = false;
+  bool _refreshPending = false;
   bool visible = true, hidden = false;
   DemoRoute? _probe;
   DateTime? _deadline;
@@ -110,10 +113,13 @@ class Session extends ChangeNotifier {
     _changed();
   }
 
-  Future<void> _run(Future<void> Function() task) async {
+  Future<void> _run(
+    Future<void> Function() task, {
+    bool clearIssue = true,
+  }) async {
     if (_closed || busy) return;
     busy = true;
-    issue = null;
+    if (clearIssue) issue = null;
     _changed();
     try {
       await task();
@@ -127,6 +133,10 @@ class Session extends ChangeNotifier {
     } finally {
       busy = false;
       _changed();
+      if (_refreshPending) {
+        _refreshPending = false;
+        unawaited(refresh());
+      }
     }
   }
 
@@ -148,6 +158,8 @@ class Session extends ChangeNotifier {
         _record('stream ${error.runtimeType}');
         if (!demo) {
           issue = Issue.unavailable;
+          _engine = SectionEngine(catalog);
+          _smoother.reset();
           reading = const SectionReading(SectionPhase.degraded);
           _changed();
         }
@@ -156,14 +168,25 @@ class Session extends ChangeNotifier {
     await refresh();
   }
 
-  Future<void> refresh() => _run(() async {
-    if (demo) return;
-    final wasRunning = running;
-    await _sync();
-    if (wasRunning && !running) {
-      issue = access.precise ? Issue.stopped : _permissionIssue;
+  Future<void> refresh() async {
+    if (_closed || demo) return;
+    if (busy) {
+      _refreshPending = true;
+      return;
     }
-  });
+    await _run(() async {
+      final wasRunning = running;
+      final previousPermission = access.permission;
+      final previousIssue = _permissionIssue;
+      await _sync();
+      if (wasRunning && !running) {
+        issue = access.precise ? Issue.stopped : _permissionIssue;
+      } else if (access.permission != previousPermission &&
+          (issue == previousIssue || issue == Issue.locationTimeout)) {
+        issue = access.precise ? null : _permissionIssue;
+      }
+    }, clearIssue: false);
+  }
 
   Issue get _permissionIssue => switch (access.permission) {
     'approximate' => Issue.approximate,
@@ -212,27 +235,47 @@ class Session extends ChangeNotifier {
     reading = const SectionReading(SectionPhase.idle);
   }
 
-  Future<bool> _precise() async {
-    access = await port.snapshot();
-    if (access.permission == 'denied') {
-      await port.request('requestPermission');
-      access = await port.snapshot();
+  Future<bool> _requestLocation() async {
+    if (await port.request('requestPermission') == 'timeout') {
+      issue = Issue.locationTimeout;
+      return false;
     }
+    if (_closed) return false;
+    access = await port.snapshot();
+    return !_closed;
+  }
+
+  Future<bool> _requestLocationIfAvailable() async {
+    access = await port.snapshot();
+    if (_closed) return false;
+    return access.permission != 'denied' || await _requestLocation();
+  }
+
+  Future<bool> _precise() async {
+    if (!await _requestLocationIfAvailable()) return false;
     if (!access.precise) issue = _permissionIssue;
     return access.precise && !_closed;
   }
 
   Future<void> requestOnboardingPermissions() => _run(() async {
-    access = await port.snapshot();
-    if (access.permission == 'denied') {
-      await port.request('requestPermission');
-      access = await port.snapshot();
-    }
+    if (!await _requestLocationIfAvailable()) return;
     if (!access.notifications) {
       await port.request('requestNotifications');
       access = await port.snapshot();
     }
     alerts = access.notifications;
+  });
+
+  Future<void> manageLocation() => _run(() async {
+    if (active) return;
+    await _sync();
+    if (active || _closed) return;
+    if (access.permission == 'denied') {
+      if (!await _requestLocation()) return;
+      if (!access.precise) issue = _permissionIssue;
+    } else {
+      await port.request('openAppSettings');
+    }
   });
 
   Future<void> manual() => _run(() async {
@@ -286,7 +329,9 @@ class Session extends ChangeNotifier {
     await _sync();
     if (active) issue = Issue.unavailable;
   });
-  Future<void> openSettings() => _run(() => port.request('openAppSettings'));
+  Future<void> openSettings() => _run(() async {
+    await port.request('openAppSettings');
+  });
   Future<void> enableAlerts(bool enable) => _run(() async {
     if (active) return;
     if (enable && !access.notifications) {
@@ -322,6 +367,8 @@ class Session extends ChangeNotifier {
   void _watch() {
     _timer?.cancel();
     _timer = Timer(const Duration(seconds: 4), () {
+      _engine.breakContinuity();
+      _smoother.reset();
       reading = const SectionReading(SectionPhase.degraded, reason: 'timeout');
       _record('timeout');
       _changed();
@@ -331,6 +378,10 @@ class Session extends ChangeNotifier {
 
   void _event(TrackingEvent e, {bool replayed = false}) {
     if (_closed || demo) return;
+    if (e.authorizationChanged) {
+      if (!replayed) unawaited(refresh());
+      return;
+    }
     if (e.session != _id) {
       if (!busy && !replayed) unawaited(refresh());
       return;
@@ -339,6 +390,7 @@ class Session extends ChangeNotifier {
     if (e.sequence != _last + 1) {
       _record('event gap');
       _engine = SectionEngine(catalog);
+      _smoother.reset();
     }
     _last = e.sequence;
     final fix = e.fix;
@@ -353,22 +405,19 @@ class Session extends ChangeNotifier {
       if (!busy) unawaited(refresh());
       return;
     }
-    final age = DateTime.now().millisecondsSinceEpoch - fix.timestampMs;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final age = now - fix.timestampMs;
     _record(
       'fix #$_last age=${age}ms ±${fix.accuracyMeters.round()}m replay=$replayed',
     );
-    if (age < 0 || age > 3000) {
-      reading = const SectionReading(SectionPhase.degraded, reason: 'late');
-      _changed();
-      return;
-    }
-    _watch();
-    _process(fix, canNotify: !replayed);
-    if (internal && !replayed) _backgroundProbe(age);
+    final fresh = age >= 0 && age <= 3000;
+    if (fresh) _watch();
+    _process(fix, canNotify: !replayed, nowMs: now);
+    if (internal && !replayed && fresh) _backgroundProbe(age);
   }
 
-  void _process(PositionFix fix, {required bool canNotify}) {
-    reading = _engine.add(fix);
+  void _process(PositionFix fix, {required bool canNotify, int? nowMs}) {
+    reading = _engine.add(fix, nowMs: nowMs);
     if (reading.currentKmh != null) {
       _smoother.add(reading.currentKmh!);
     } else if (reading.phase == SectionPhase.degraded) {

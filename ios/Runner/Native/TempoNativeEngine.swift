@@ -8,6 +8,11 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
 {
   static let shared = TempoNativeEngine()
   private enum Mode { case idle, manual, validating }
+  private struct PermissionRequest {
+    let id = UUID()
+    let deadline = ContinuousClock.now + .seconds(10)
+    let reply: FlutterResult
+  }
   private let location = CLLocationManager()
   private let alerts = TempoAlerts.shared
   private var mode = Mode.idle
@@ -15,7 +20,7 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
   private var eventChannel: FlutterEventChannel?
   private var methodChannel: FlutterMethodChannel?
   private var sink: FlutterEventSink?
-  private var pendingPermission: FlutterResult?
+  private var pendingPermission: PermissionRequest?
   private var pendingBackground: FlutterResult?
   private var upgradeTimeout: DispatchWorkItem?
   private var expiry: DispatchWorkItem?
@@ -88,16 +93,12 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
 
   private func handle(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
     switch call.method {
-    case "checkPermission", "requestPermission", "snapshot", "startManualDrive":
-      // This synchronous Core Location query can block the main thread.
+    case "requestPermission":
+      requestPermission(result)
+    case "checkPermission", "snapshot", "startManualDrive":
       let method = call.method
-      DispatchQueue.global(qos: .userInitiated).async {
-        let enabled = CLLocationManager.locationServicesEnabled()
-        DispatchQueue.main.async {
-          self.servicesEnabled = enabled
-          self.reconcile()
-          self.handleLocation(method, result)
-        }
+      refreshLocationServices {
+        self.handleLocation(method, result)
       }
     case "requestBackground":
       requestBackground(result)
@@ -151,6 +152,18 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
     }
   }
 
+  private func refreshLocationServices(_ completion: @escaping @MainActor () -> Void) {
+    // This synchronous Core Location query can block the main thread.
+    DispatchQueue.global(qos: .userInitiated).async {
+      let enabled = CLLocationManager.locationServicesEnabled()
+      DispatchQueue.main.async {
+        self.servicesEnabled = enabled
+        self.reconcile()
+        completion()
+      }
+    }
+  }
+
   private func handleLocation(_ method: String, _ result: @escaping FlutterResult) {
     switch method {
     case "snapshot":
@@ -176,13 +189,6 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
         #endif
         result(state)
       }
-    case "requestPermission":
-      guard canPrompt, permission == "denied" else {
-        result(permission)
-        return
-      }
-      pendingPermission = result
-      location.requestWhenInUseAuthorization()
     case "startManualDrive":
       guard visible, permission == "granted" else {
         result(false)
@@ -193,6 +199,39 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
       result(mode == .manual)
     default: result(permission)
     }
+  }
+
+  private func requestPermission(_ result: @escaping FlutterResult) {
+    guard canPrompt, location.authorizationStatus == .notDetermined else {
+      result(permission)
+      return
+    }
+    let request = PermissionRequest(reply: result)
+    let id = request.id
+    pendingPermission = request
+    let deadline = request.deadline
+    Task { [weak self] in
+      try await Task.sleep(until: deadline)
+      self?.finishPermission(id, reply: "timeout")
+    }
+    refreshLocationServices {
+      guard let pending = self.pendingPermission, pending.id == id else { return }
+      if ContinuousClock.now >= pending.deadline {
+        self.finishPermission(id, reply: "timeout")
+      } else if self.visible && self.servicesEnabled
+        && self.location.authorizationStatus == .notDetermined
+      {
+        self.location.requestWhenInUseAuthorization()
+      } else {
+        self.finishPermission(id, reply: self.permission)
+      }
+    }
+  }
+
+  private func finishPermission(_ id: UUID, reply: String) {
+    guard let request = pendingPermission, request.id == id else { return }
+    pendingPermission = nil
+    request.reply(reply)
   }
 
   private func requestBackground(_ result: @escaping FlutterResult) {
@@ -227,15 +266,20 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
   func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
     reconcile()
     finishVisibleRequests()
+    sink?(["version": 1, "kind": "authorizationChanged"])
   }
 
   // A system sheet can report its choice before the Flutter scene is active.
-  // Resume the explicit user action in the foreground without requesting again.
+  // Keep the user action eligible to continue only within its original deadline.
   @objc private func finishVisibleRequests() {
+    if let request = pendingPermission {
+      if ContinuousClock.now >= request.deadline {
+        finishPermission(request.id, reply: "timeout")
+      } else if visible && location.authorizationStatus != .notDetermined {
+        finishPermission(request.id, reply: permission)
+      }
+    }
     guard visible, location.authorizationStatus != .notDetermined else { return }
-    let callback = pendingPermission
-    pendingPermission = nil
-    callback?(permission)
     if location.authorizationStatus != .authorizedWhenInUse { finishUpgrade() }
   }
 

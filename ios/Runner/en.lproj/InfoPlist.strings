@@ -1,2 +1,2 @@
-"NSLocationWhenInUseUsageDescription" = "Tempo uses precise location during a drive to show your speed and test section detection, even when your screen is locked. Your route stays on this device.";
-"NSLocationAlwaysAndWhenInUseUsageDescription" = "Tempo uses background location to test automatic drive detection when the app is closed and to check GPS accuracy after you leave a stop.";
+"NSLocationWhenInUseUsageDescription" = "Tempo uses precise location during a drive to show your speed and calculate your section average, even when the screen is locked. Tempo processes location on this device.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "If you enable the automatic experiment, Tempo uses background location to briefly check GPS when it detects movement, even when the app isn’t open.";

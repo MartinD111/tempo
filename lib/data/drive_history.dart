@@ -46,17 +46,48 @@ class DriveHistoryRecord {
   };
 
   factory DriveHistoryRecord.fromJson(Map<String, Object?> json) {
+    final id = json['id'];
+    final average = json['averageSpeedKmh'];
+    final limit = json['speedLimitKmh'];
+    final timestamp = json['completedAt'];
+    final completedAt = timestamp is String
+        ? DateTime.tryParse(timestamp)
+        : null;
+    if (id is! String ||
+        id.trim().isEmpty ||
+        average is! num ||
+        !average.isFinite ||
+        average < 0 ||
+        limit is! num ||
+        !limit.isFinite ||
+        limit < 1 ||
+        completedAt == null) {
+      throw const FormatException('Invalid required history field');
+    }
+
+    String readText(String key) => switch (json[key]) {
+      null => '',
+      String value => value,
+      _ => throw FormatException('Invalid history field: $key'),
+    };
+
+    int readCount(String key) => switch (json[key]) {
+      null => 0,
+      num value when value.isFinite && value >= 0 => value.toInt(),
+      _ => throw FormatException('Invalid history field: $key'),
+    };
+
     return DriveHistoryRecord(
-      id: json['id']! as String,
-      sectionId: json['sectionId'] as String? ?? '',
-      highway: json['highway'] as String? ?? '',
-      sectionName: json['sectionName'] as String? ?? '',
-      direction: json['direction'] as String? ?? '',
-      averageSpeedKmh: (json['averageSpeedKmh']! as num).toDouble(),
-      speedLimitKmh: (json['speedLimitKmh']! as num).toInt(),
-      lengthMeters: (json['lengthMeters'] as num?)?.toInt() ?? 0,
-      durationSeconds: (json['durationSeconds'] as num?)?.toInt() ?? 0,
-      completedAt: DateTime.parse(json['completedAt']! as String).toLocal(),
+      id: id,
+      sectionId: readText('sectionId'),
+      highway: readText('highway'),
+      sectionName: readText('sectionName'),
+      direction: readText('direction'),
+      averageSpeedKmh: average.toDouble(),
+      speedLimitKmh: limit.toInt(),
+      lengthMeters: readCount('lengthMeters'),
+      durationSeconds: readCount('durationSeconds'),
+      completedAt: completedAt.toLocal(),
     );
   }
 }
@@ -94,16 +125,16 @@ class DriveHistoryStore extends ChangeNotifier {
     try {
       final p = prefs ?? _prefs ?? await SharedPreferences.getInstance();
       _prefs = p;
-      final raw = p.getString(storageKey);
+      final raw = p.get(storageKey);
       _records.clear();
-      if (raw != null && raw.isNotEmpty) {
+      if (raw is String && raw.isNotEmpty) {
         final decoded = jsonDecode(raw);
         if (decoded is List<Object?>) {
           for (final item in decoded) {
             if (item is Map<String, Object?>) {
               try {
                 _records.add(DriveHistoryRecord.fromJson(item));
-              } on Exception {
+              } on FormatException {
                 // Skip individual malformed rows without losing the rest.
               }
             }

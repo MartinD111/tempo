@@ -16,11 +16,15 @@ RoadSection track({
   double length = 100,
   double? limit = 100,
   bool closed = false,
+  double north = 0,
 }) => RoadSection(
   id: 'demo-$start',
-  polyline: [point(start - 200), point(start + length + 200)],
-  entry: gate(start),
-  exit: gate(start + length),
+  polyline: [point(start - 200, north), point(start + length + 200, north)],
+  entry: Gate(point(start, north - 10), point(start, north + 10)),
+  exit: Gate(
+    point(start + length, north - 10),
+    point(start + length, north + 10),
+  ),
   lengthMeters: length,
   limitKmh: limit,
   unambiguous: closed,
@@ -150,6 +154,159 @@ void main() {
     final result = e.add(fix(50, 8, y: 100, heading: 0));
     expect(result.averageKmh, closeTo(72, 1e-5));
   });
+  for (final (label, bad) in <(String, PositionFix)>[
+    ('bad accuracy', fix(35, 3, accuracy: 18)),
+    ('bad accuracy with no course', fix(35, 3, accuracy: 18, heading: -1)),
+    ('unavailable speed', fix(35, 3, speed: -1)),
+    ('weak projection', fix(35, 3, y: 13, accuracy: 6)),
+  ]) {
+    test('preserves entry time and warning hysteresis after $label', () {
+      final e = SectionEngine([track()]);
+      e.add(fix(-10, 0));
+      e.add(fix(10, 1));
+      expect(e.add(fix(25, 2, speed: 30)).alert, 'warning');
+      final degraded = e.add(bad);
+      expect(degraded.phase, SectionPhase.degraded);
+      expect(degraded.averageKmh, isNull);
+      expect(degraded.alert, isNull);
+      expect(degraded.currentKmh, bad.speedMps < 0 ? null : 72);
+      final resumed = e.add(fix(50, 4, speed: 27));
+      expect(resumed.phase, SectionPhase.warning);
+      expect(resumed.alert, isNull);
+      expect(resumed.elapsedSeconds, closeTo(3.5, 0.001));
+      expect(resumed.averageKmh, closeTo(3.6 * 50 / 3.5, 0.01));
+      expect(e.add(fix(85, 5)).phase, SectionPhase.measuring);
+      expect(e.add(fix(115, 6)).elapsedSeconds, closeTo(5, 0.001));
+    });
+  }
+
+  test('an entered section accepts an outer-lane fix near a vertex', () {
+    final e = SectionEngine([
+      RoadSection(
+        id: 'outer-lane',
+        polyline: [point(-200), point(40), point(43), point(300)],
+        entry: gate(0),
+        exit: gate(100),
+        lengthMeters: 100,
+      ),
+    ]);
+    e.add(fix(-10, 0));
+    e.add(fix(10, 1));
+    expect(e.add(fix(41, 2, y: 6, accuracy: 10)).averageKmh, isNotNull);
+    e.add(fix(80, 3));
+    expect(e.add(fix(110, 4)).phase, SectionPhase.completed);
+  });
+
+  test('the outer-lane allowance does not create an entry', () {
+    final e = SectionEngine([track()]);
+    e.add(fix(-10, 0));
+    expect(e.add(fix(10, 1, y: 6, accuracy: 10)).alert, isNull);
+    expect(e.add(fix(40, 2)).phase, SectionPhase.missedEntry);
+  });
+
+  test('repeated bad fixes cannot extend the four-second grace window', () {
+    for (final closed in [false, true]) {
+      final e = SectionEngine([track(closed: closed)]);
+      e.add(fix(-10, 0));
+      e.add(fix(10, 1));
+      for (var second = 2; second <= 6; second++) {
+        expect(e.add(fix(20, second, accuracy: 18)).averageKmh, isNull);
+      }
+      expect(e.add(fix(70, 7)).phase, SectionPhase.missedEntry);
+      expect(e.add(fix(110, 8)).alert, isNull);
+    }
+  });
+
+  test('the last trusted fix allows recovery at four seconds exactly', () {
+    final e = SectionEngine([track()]);
+    e.add(fix(-10, 0));
+    e.add(fix(10, 1));
+    e.add(fix(20, 2, accuracy: 18));
+    expect(e.add(fix(70, 5)).elapsedSeconds, closeTo(4.5, 0.001));
+  });
+
+  test('exit at the first trustworthy fix after degradation is discarded', () {
+    for (final exit in [100.0, 110.0]) {
+      final e = SectionEngine([track()]);
+      e.add(fix(-10, 0));
+      e.add(fix(10, 1));
+      e.add(fix(75, 2));
+      e.add(fix(95, 3, accuracy: 18));
+      final result = e.add(fix(exit, 4));
+      expect(result.phase, SectionPhase.degraded);
+      expect(result.averageKmh, isNull);
+      expect(result.alert, isNull);
+      expect(e.add(fix(115, 5)).phase, SectionPhase.idle);
+    }
+  });
+
+  for (final (label, invalid) in <(String, PositionFix)>[
+    ('reverse heading', fix(35, 3, heading: 270)),
+    ('ramp heading', fix(35, 3, y: 6, heading: 0)),
+    ('parallel road', fix(35, 3, y: 20)),
+    ('departure with unavailable speed', fix(35, 3, y: 35, speed: -1)),
+    ('impossible progress', fix(300, 3)),
+    ('clock regression', fix(35, 2)),
+  ]) {
+    test('$label invalidates an entered section', () {
+      final e = SectionEngine([track()]);
+      e.add(fix(-10, 0));
+      e.add(fix(10, 1));
+      e.add(fix(25, 2));
+      expect(e.add(invalid).phase, SectionPhase.degraded);
+      expect(e.add(fix(70, 4)).phase, SectionPhase.missedEntry);
+      expect(e.add(fix(110, 5)).alert, isNull);
+    });
+  }
+
+  test('a second interior route can compete without a strict match', () {
+    final e = SectionEngine([track(), track(start: 5, north: 12)]);
+    e.add(fix(-10, 0));
+    expect(e.add(fix(10, 1)).alert, 'enter');
+    expect(e.add(fix(40, 2, y: 6, accuracy: 10)).reason, 'ambiguous');
+    expect(e.add(fix(75, 3)).phase, SectionPhase.missedEntry);
+    expect(e.add(fix(110, 4)).alert, isNull);
+  });
+
+  for (final (label, bad) in [
+    ('departure', fix(60, 3, y: 35, accuracy: 13)),
+    ('reverse course', fix(40, 3, heading: 270, accuracy: 13)),
+    ('impossible progress', fix(240, 3, accuracy: 13)),
+  ]) {
+    test('a coarse fix can invalidate a credible $label', () {
+      final e = SectionEngine([track()]);
+      e.add(fix(-10, 0));
+      e.add(fix(10, 1));
+      e.add(fix(40, 2));
+      expect(e.add(bad).phase, SectionPhase.degraded);
+      expect(e.add(fix(80, 4)).phase, SectionPhase.missedEntry);
+      expect(e.add(fix(110, 5)).alert, isNull);
+    });
+  }
+
+  test('a nearby return leg invalidates an ambiguous active projection', () {
+    final e = SectionEngine([
+      RoadSection(
+        id: 'nearby-return',
+        polyline: [
+          point(-100),
+          point(100),
+          point(130, 30),
+          point(145, 30),
+          point(-80, 13),
+          point(145, 13),
+        ],
+        entry: gate(0),
+        exit: Gate(point(90, 11), point(90, 15)),
+        lengthMeters: 553,
+      ),
+    ]);
+    e.add(fix(-10, 0));
+    expect(e.add(fix(10, 1)).alert, 'enter');
+    expect(e.add(fix(35, 2, y: 6, accuracy: 10)).reason, 'ambiguous');
+    expect(e.add(fix(60, 3)).phase, SectionPhase.missedEntry);
+  });
+
   test('long interruption cannot synthesize a day-long average', () {
     final e = SectionEngine([track(closed: true)]);
     e.add(fix(-10, 0));

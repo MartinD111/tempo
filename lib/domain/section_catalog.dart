@@ -1,7 +1,6 @@
 part of 'section_engine.dart';
 
-/// Decoder for the bundled `assets/data/catalog.json` containing verified
-/// directional road sections.
+/// Decoder for the bundled directional road sections and measurement flags.
 abstract final class SectionCatalog {
   static List<RoadSection> parse(String json) {
     final decoded = jsonDecode(json);
@@ -28,6 +27,7 @@ abstract final class SectionCatalog {
       'lengthMeters': num length,
       'hasTunnels': bool hasTunnels,
       'unambiguous': bool unambiguous,
+      'measurementEnabled': bool measurementEnabled,
       'entry': [final a, final b],
       'exit': [final c, final d],
       'polyline': List<Object?> points,
@@ -43,6 +43,7 @@ abstract final class SectionCatalog {
         lengthMeters: length.toDouble(),
         hasTunnels: hasTunnels,
         unambiguous: unambiguous,
+        measurementEnabled: measurementEnabled,
         entry: Gate(_point(a), _point(b)),
         exit: Gate(_point(c), _point(d)),
         polyline: points.map(_point).toList(growable: false),

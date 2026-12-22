@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../domain/section_engine.dart';
@@ -24,12 +25,24 @@ final class Access {
 }
 
 final class TrackingEvent {
-  TrackingEvent(this.session, this.sequence, this.source, this.fix);
+  TrackingEvent(this.session, this.sequence, this.source, this.fix)
+    : authorizationChanged = false;
+  TrackingEvent._authorization()
+    : session = '',
+      sequence = 0,
+      source = '',
+      fix = null,
+      authorizationChanged = true;
+
   final String session, source;
   final int sequence;
   final PositionFix? fix;
+  final bool authorizationChanged;
 
   factory TrackingEvent.decode(Payload m) {
+    if (m['version'] == 1 && m['kind'] == 'authorizationChanged') {
+      return TrackingEvent._authorization();
+    }
     double number(String key) {
       final n = m[key];
       if (n is! num || !n.isFinite) {
@@ -70,7 +83,7 @@ abstract interface class TrackingPort {
   Future<bool> startManualDrive();
   Future<bool> stopManualDrive();
   Future<bool> setAutomaticMonitoring(bool enable);
-  Future<void> request(String method);
+  Future<Object?> request(String method);
   Future<bool> alert(String kind, String text);
   Stream<TrackingEvent> get events;
   Future<List<TrackingEvent>> recover(int after);
@@ -80,9 +93,14 @@ base class DevicePort implements TrackingPort {
   static const _methods = MethodChannel('si.sekcijsko.app/native_engine');
   static const _stream = EventChannel('si.sekcijsko.app/location_stream');
   @override
-  Future<Access> snapshot() async => Access(
-    await _methods.invokeMapMethod<Object?, Object?>('snapshot') ?? {},
-  );
+  Future<Access> snapshot() async {
+    final response = _methods.invokeMapMethod<Object?, Object?>('snapshot');
+    final state = defaultTargetPlatform == TargetPlatform.iOS
+        ? await response.timeout(const Duration(seconds: 5))
+        : await response;
+    return Access(state ?? {});
+  }
+
   Future<bool> _call(String method, [Object? args]) async =>
       await _methods.invokeMethod<bool>(method, args) ?? false;
   @override
@@ -93,9 +111,8 @@ base class DevicePort implements TrackingPort {
   Future<bool> setAutomaticMonitoring(bool enable) =>
       _call('setAutomaticMonitoring', enable);
   @override
-  Future<void> request(String method) async {
-    await _methods.invokeMethod<Object?>(method);
-  }
+  Future<Object?> request(String method) =>
+      _methods.invokeMethod<Object?>(method);
 
   @override
   Future<bool> alert(String kind, String text) => kind == 'speech'

@@ -7,12 +7,7 @@ import '../../../core/utils/slovenian_formatters.dart';
 import '../../strings.dart';
 import 'speedometer_ring.dart';
 
-/// Speed readout with average speed as the primary hero ring and current GPS
-/// speed displayed smaller underneath, plus a dynamic over-limit pacing pill:
-/// - **Main hero ring:** Average speed in the active section (`POVPREČNA` / `AVERAGE`).
-/// - **Below (compact):** Current GPS speed (`TRENUTNA` / `CURRENT`).
-/// - **Bottom (dynamic):** Appears ONLY when average speed exceeds the section
-///   speed limit, displaying the required speed to return within the limit.
+/// Shows section average when available and current GPS speed otherwise.
 class DualSpeedDisplay extends StatelessWidget {
   const DualSpeedDisplay({
     super.key,
@@ -43,6 +38,7 @@ class DualSpeedDisplay extends StatelessWidget {
     final disableMotion = MediaQuery.disableAnimationsOf(context);
 
     final hasAverage = isActive && averageKmh != null;
+    final showsCurrent = isActive && !hasAverage;
     final ringFrac = (hasAverage && limitKmh != null && limitKmh! > 0)
         ? (averageKmh! / (limitKmh! * 1.3))
         : (isActive ? ((currentKmh ?? 0) / 160) : 0.0);
@@ -155,46 +151,52 @@ class DualSpeedDisplay extends StatelessWidget {
         Center(
           child: SpeedometerRing(
             ringFraction: ringFrac,
-            displaySpeedKmh: isActive ? (hasAverage ? averageKmh : null) : 0,
+            displaySpeedKmh: showsCurrent
+                ? currentKmh
+                : (isActive ? averageKmh : 0),
             isActive: hasAverage,
             status: hasAverage ? status : SpeedStatus.idle,
             manualDriveActive: isActive,
-            label: t('POVPREČNA', 'AVERAGE'),
+            label: showsCurrent
+                ? t('TRENUTNA', 'CURRENT')
+                : t('POVPREČNA', 'AVERAGE'),
           ),
         ),
-        const SizedBox(height: 8),
-        Center(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: <Widget>[
-                Text(
-                  t('TRENUTNA', 'CURRENT'),
-                  style: AppTypography.heroLabel(glass.sub),
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  currentText,
-                  style: AppTypography.metricValue(
-                    isActive ? glass.text : glass.sub,
+        if (!showsCurrent) ...<Widget>[
+          const SizedBox(height: 8),
+          Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: <Widget>[
+                  Text(
+                    t('TRENUTNA', 'CURRENT'),
+                    style: AppTypography.heroLabel(glass.sub),
                   ),
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  'km/h',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: glass.sub,
+                  const SizedBox(width: 10),
+                  Text(
+                    currentText,
+                    style: AppTypography.metricValue(
+                      isActive ? glass.text : glass.sub,
+                    ).copyWith(fontSize: isActive ? 36 : null),
                   ),
-                ),
-              ],
+                  const SizedBox(width: 4),
+                  Text(
+                    'km/h',
+                    style: TextStyle(
+                      fontSize: isActive ? 14 : 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: glass.sub,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
+        ],
         if (disableMotion)
           pacingBanner
         else

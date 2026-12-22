@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sekcijsko_merjenje/features/drive/widgets/speedometer_ring.dart';
 import 'package:sekcijsko_merjenje/main.dart';
 import 'package:sekcijsko_merjenje/tracking/tracking_port.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,7 +13,7 @@ void main() {
     t.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
-    t.view.physicalSize = const Size(414, 896);
+    t.view.physicalSize = const Size(414, 650);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     SharedPreferences.setMockInitialValues({'pref_onboarding_done': true});
@@ -20,13 +21,20 @@ void main() {
     const events = EventChannel('si.sekcijsko.app/location_stream');
     final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var active = false;
+    var permission = 'denied';
     late void Function(Object?) emit;
     final calls = <String>[];
     m.setMockMethodCallHandler(methods, (call) async {
       calls.add(call.method);
       switch (call.method) {
         case 'snapshot':
-          return {'permission': 'granted', 'sessionId': 's', 'running': active};
+          return {
+            'permission': permission,
+            'sessionId': 's',
+            'running': active,
+          };
+        case 'requestPermission':
+          return permission = 'granted';
         case 'startManualDrive':
           active = true;
           return true;
@@ -55,10 +63,9 @@ void main() {
       TempoApp(port: DevicePort(), locale: const Locale('en')),
     );
     await t.pumpAndSettle();
-    await t.tap(find.text('Start drive'));
-    await t.pumpAndSettle();
-    expect(active, isFalse);
-    await t.tap(find.text('Continue'));
+    final start = find.text('Start drive');
+    await t.ensureVisible(start);
+    await t.tap(start);
     await t.pumpAndSettle();
     expect(active, isTrue);
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -78,11 +85,26 @@ void main() {
       'longitude': -150.0,
     });
     await t.pumpAndSettle();
-    expect(find.text('72'), findsOneWidget);
+    final ring = find.byType(SpeedometerRing);
+    expect(
+      find.descendant(of: ring, matching: find.text('72')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: ring, matching: find.text('CURRENT')),
+      findsOneWidget,
+    );
     expect(find.text('CURRENT'), findsOneWidget);
-    expect(find.text('AVERAGE'), findsOneWidget);
-    await t.ensureVisible(find.text('Stop drive'));
-    await t.tap(find.text('Stop drive'));
+    expect(find.text('AVERAGE'), findsNothing);
+    t.view.physicalSize = const Size(414, 470);
+    await t.pumpAndSettle();
+    final stop = find.text('Stop drive');
+    final ringTop = t.getTopLeft(ring).dy;
+    expect(t.getTopLeft(stop).dy, lessThan(ringTop));
+    await t.drag(find.byType(SingleChildScrollView), const Offset(0, -350));
+    await t.pumpAndSettle();
+    expect(t.getTopLeft(ring).dy, lessThan(ringTop));
+    await t.tap(stop.hitTestable());
     await t.pumpAndSettle();
     expect(active, isFalse);
     expect(find.text('Start drive'), findsOneWidget);
@@ -90,11 +112,20 @@ void main() {
       calls,
       containsAllInOrder([
         'snapshot',
+        'requestPermission',
         'startManualDrive',
         'recover',
         'stopManualDrive',
       ]),
     );
+    await t.ensureVisible(start);
+    await t.tap(start);
+    await t.pumpAndSettle();
+    expect(active, isTrue);
+    expect(calls.where((call) => call == 'requestPermission'), hasLength(1));
+    await t.tap(stop.hitTestable());
+    await t.pumpAndSettle();
+    expect(active, isFalse);
     await t.pumpWidget(const SizedBox());
   });
 }

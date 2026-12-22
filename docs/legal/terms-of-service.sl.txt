@@ -1,0 +1,45 @@
+Pogoji uporabe aplikacije Tempo
+
+Zadnja posodobitev 22. decembra 2026
+
+1. Ponudnik in področje uporabe
+
+Aplikacijo Tempo ponuja AMS Solutions, razvoj in inovacije d.o.o., Frenkova ulica 23, 6280 Ankaran, Slovenija, matična številka 7511744000, davčna številka 58144498. Družba je vpisana v sodni register pri Okrožnem sodišču v Kopru. Za podporo in pritožbe nam pišite na info@amssolutions.biz.
+
+Ti pogoji urejajo uporabo mobilne aplikacije Tempo. Za uporabo ne potrebujete računa. Aplikacija ne vključuje naročnin ali nakupov v aplikaciji. Pri prenosu iz trgovine z aplikacijami veljajo tudi pogoji te trgovine.
+
+2. Namen aplikacije in omejitve meritev
+
+Tempo je informativni pripomoček za prikaz trenutne hitrosti na podlagi lokacijskega signala in izračun povprečne hitrosti na podprtih cestnih odsekih. Prikazi in opozorila so namenjeni informiranju voznika. Pri vožnji upoštevajte prometno signalizacijo in uporabljajte instrumente vozila. Uradni nadzor hitrosti opravljajo pristojni organi.
+
+Povprečna hitrost je na voljo na izbranih odsekih in v podprtih smereh, ko aplikacija dovolj zanesljivo zazna vstop in izstop. Prikaz je odvisen od kakovosti lokacijskega signala, naprave in nastavitev operacijskega sistema. V predorih ali ob slabem signalu lahko podatki manjkajo, odstopajo ali zamujajo. Opozorila lahko zamudijo ali izostanejo. Aplikacija morda ne prikaže začasne ali spremenljive omejitve hitrosti.
+
+3. Varna uporaba
+
+Pred vožnjo namestite napravo tako, da ne ovira pogleda ali upravljanja vozila. Nastavitve, zgodovino in druge funkcije uporabljajte, ko je vozilo varno parkirano. Med vožnjo upoštevajte veljavno prometno signalizacijo, predpise in razmere na cesti. Voznik je odgovoren za varno in zakonito vožnjo.
+
+4. Pravica do uporabe in viri podatkov
+
+Tempo lahko namestite in uporabljate v skladu s temi pogoji, pogoji trgovine z aplikacijami in veljavnimi predpisi. Pravice na blagovni podobi, vsebinah in programski opremi Tempa pripadajo AMS Solutions oziroma njihovim imetnikom pravic. Za gradiva tretjih oseb in odprtokodne komponente veljajo njihove licence.
+
+Cestna geometrija vključuje podatke © OpenStreetMap contributors, ki so na voljo pod licenco Open Database License (ODbL). Podrobnosti so na https://www.openstreetmap.org/copyright. Sklici na cestne odseke ali javne vire ne pomenijo, da aplikacijo potrjuje upravljavec ceste ali državni organ.
+
+5. Razpoložljivost, posodobitve in odgovornost
+
+Posodobitve lahko spremenijo seznam podprtih odsekov, izboljšajo meritve ali začasno onemogočijo merjenje v posamezni smeri. Če sprememba vpliva na vaše pogodbene pravice, vas obvestimo in upoštevamo zakonske zahteve glede sprememb digitalnih vsebin in storitev, kadar so te zahteve uporabljive.
+
+Prikazi Tempa so ocene, odvisne od razpoložljivih meritev in podatkov o cesti. Za škodo odgovarjamo v skladu z veljavnimi predpisi. Ti pogoji ne omejujejo zakonskih pravic potrošnikov ali odgovornosti, ki je po zakonu ni mogoče izključiti ali omejiti.
+
+6. Zasebnost in prenehanje uporabe
+
+Politika zasebnosti aplikacije Tempo pojasnjuje obdelavo lokacije, lokalno zgodovino, dovoljenja in vaše pravice. Uporabo lahko kadar koli končate z odstranitvijo aplikacije. Če želite pred tem izbrisati lokalno zgodovino, to storite v zavihku Zgodovina.
+
+7. Pritožbe, spori in veljavno pravo
+
+Pritožbo lahko pošljete na info@amssolutions.biz. O obravnavi vas obvestimo po e-pošti. Če pritožbi ne ugodimo, vam sporočimo razloge in podamo informacije o izvensodnem reševanju, ki jih zahteva zakon.
+
+AMS Solutions za spore v zvezi z aplikacijo Tempo ne priznava nobenega izvajalca izvensodnega reševanja potrošniških sporov (IRPS) kot pristojnega po Zakonu o izvensodnem reševanju potrošniških sporov.
+
+Za pogoje velja pravo Republike Slovenije. Izbira prava potrošniku ne odvzame varstva, ki ga zagotavljajo obvezni predpisi države njegovega običajnega prebivališča, kadar se ta pravila uporabljajo. Spore lahko uveljavljate pred sodiščem, pristojnim po veljavnih predpisih.
+
+Posodobljene pogoje objavimo na spletni strani Tempa z datumom zadnje spremembe. Kadar predpisi zahtevajo predhodno obvestilo ali vaše soglasje, ravnamo skladno s temi zahtevami.

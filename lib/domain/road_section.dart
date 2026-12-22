@@ -30,6 +30,11 @@ final class _Segment {
   final _XY vector;
   final double offset;
 
+  bool alignsWith(double heading) {
+    final bearing = math.atan2(vector.x, vector.y) * 180 / math.pi;
+    return ((heading - bearing + 180) % 360 - 180).abs() <= 45;
+  }
+
   double? crossing(_XY a, _XY b) {
     final gate = b - a;
     final denom = vector.cross(gate);
@@ -58,6 +63,7 @@ final class RoadSection {
     this.entryLabel = '',
     this.exitLabel = '',
     this.hasTunnels = false,
+    this.measurementEnabled = true,
   }) {
     final limit = limitKmh;
     if (id.trim().isEmpty ||
@@ -98,6 +104,8 @@ final class RoadSection {
   final String entryLabel;
   final String exitLabel;
   final bool hasTunnels;
+  final bool measurementEnabled;
+  static const _strictCorridor = 14.0;
   final _legs = <_Segment>[];
   late final GeoPoint _origin;
   late final double _entryMeters;
@@ -126,36 +134,103 @@ final class RoadSection {
     return hits.first;
   }
 
-  double? _project(PositionFix fix) {
+  bool _couldBeInterior(PositionFix fix) {
+    final (meters: meters, reason: reason) = _project(
+      fix,
+      allowInteriorMatch: true,
+    );
+    return reason == 'ambiguous' ||
+        (meters != null && meters > 0 && meters < lengthMeters);
+  }
+
+  // A coarse observation can rule out every plausible position on the route.
+  // It cannot update the last trusted match or establish a gate crossing.
+  bool _canFollow(
+    PositionFix fix, {
+    required double fromMeters,
+    required double toMeters,
+  }) {
+    final fromOffset = _entryMeters + fromMeters / _scale;
+    final toOffset = _entryMeters + toMeters / _scale;
     final p = _xy(fix._point);
-    double? along;
-    var best = double.infinity;
+    for (final leg in _legs) {
+      final v = leg.vector;
+      final length = v.length;
+      final low = math.max(0.0, (fromOffset - leg.offset) / length);
+      final high = math.min(1.0, (toOffset - leg.offset) / length);
+      if (low > high ||
+          (fix._hasSpeed &&
+              fix.speedMps > 0 &&
+              fix._hasHeading &&
+              !leg.alignsWith(fix.headingDeg))) {
+        continue;
+      }
+      final d = p - leg.start;
+      final t = (d.dot(v) / v.dot(v)).clamp(low, high);
+      final residual = (d - _XY(v.x * t, v.y * t)).length;
+      if (residual <= _strictCorridor + fix.accuracyMeters) return true;
+    }
+    return false;
+  }
+
+  ({double? meters, String reason}) _project(
+    PositionFix fix, {
+    required bool allowInteriorMatch,
+  }) {
+    const laneOffset = 8.0;
+    const maxWeakOffset = 16.0;
+    final p = _xy(fix._point);
+    double? trusted;
+    double? weak;
+    var bestTrusted = double.infinity;
+    var bestWeak = double.infinity;
+    var first = double.infinity;
+    var last = double.negativeInfinity;
     for (final leg in _legs) {
       final d = p - leg.start;
       final v = leg.vector;
       final t = (d.dot(v) / v.dot(v)).clamp(0.0, 1.0);
       final error = (d - _XY(v.x * t, v.y * t)).length;
-      if (error + fix.accuracyMeters > 14) continue;
-      if (fix.speedMps > 0) {
-        final h = fix.headingDeg;
-        final bearing = math.atan2(v.x, v.y) * 180 / math.pi;
-        if (!(h >= 0 && h < 360) ||
-            ((h - bearing + 180) % 360 - 180).abs() > 45) {
-          continue;
-        }
-      }
       final offset = leg.offset + t * v.length;
-      if (along != null && (along - offset).abs() > 30) return null;
-      if (error < best) {
-        best = error;
-        along = offset;
+      final progress = (offset - _entryMeters) * _scale;
+      final strict = error + fix.accuracyMeters <= _strictCorridor;
+      final inSection =
+          allowInteriorMatch && progress > 0 && progress < lengthMeters;
+      final canBeInterior =
+          inSection &&
+          error <= maxWeakOffset &&
+          error - fix.accuracyMeters <= laneOffset;
+      if (!strict && !canBeInterior) continue;
+      if (fix._hasSpeed &&
+          fix.speedMps > 0 &&
+          (!fix._hasHeading || !leg.alignsWith(fix.headingDeg))) {
+        continue;
+      }
+      // Neighboring legs at a vertex normally resolve to nearby chainages.
+      // Compare the entire range so a farther, competing leg cannot disappear
+      // when a closer projection takes its place as the best match.
+      first = math.min(first, offset);
+      last = math.max(last, offset);
+      if (last - first > 30) return (meters: null, reason: 'ambiguous');
+      if (strict || error <= laneOffset) {
+        if (error < bestTrusted) {
+          bestTrusted = error;
+          trusted = progress;
+        }
+      } else if (error < bestWeak) {
+        bestWeak = error;
+        weak = progress;
       }
     }
-    if (along == null) return null;
-    final progress = (along - _entryMeters) * _scale;
+    if (trusted == null) {
+      return (
+        meters: weak,
+        reason: weak == null ? 'routeLost' : 'weakProjection',
+      );
+    }
     // Snap only numerical noise at exact line hits.
-    if (progress.abs() < 1e-6) return 0;
-    if ((progress - lengthMeters).abs() < 1e-6) return lengthMeters;
-    return progress;
+    if (trusted.abs() < 1e-6) trusted = 0;
+    if ((trusted - lengthMeters).abs() < 1e-6) trusted = lengthMeters;
+    return (meters: trusted, reason: 'matched');
   }
 }
