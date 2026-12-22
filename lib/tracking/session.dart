@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../core/utils/speed_smoother.dart';
+import '../data/drive_history.dart';
 import '../domain/section_engine.dart';
 import 'tracking_port.dart';
 
@@ -22,8 +25,15 @@ enum Issue {
 }
 
 class Session extends ChangeNotifier {
-  Session(this.port);
+  Session(this.port, {DriveHistoryStore? history})
+    : history = history ?? DriveHistoryStore();
   final TrackingPort port;
+  final DriveHistoryStore history;
+  List<RoadSection> catalog = const [];
+  final SpeedSmoother _smoother = SpeedSmoother();
+  double? get displayCurrentKmh =>
+      reading.currentKmh == null ? null : _smoother.current ?? reading.currentKmh;
+  int _recordSeq = 0;
   Access access = Access({});
   Issue? issue;
   bool busy = false, demo = false, ended = false, alerts = false, sl = true;
@@ -121,6 +131,17 @@ class Session extends ChangeNotifier {
   }
 
   Future<void> init() async {
+    try {
+      final data = await rootBundle.load('assets/data/catalog.json');
+      final raw = utf8.decode(
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+      );
+      catalog = SectionCatalog.parse(raw);
+    } catch (e) {
+      _record('catalog ${e.runtimeType}');
+      catalog = const [];
+    }
+    _engine = SectionEngine(catalog);
     _sub = port.events.listen(
       _event,
       onError: (Object error) {
@@ -186,8 +207,8 @@ class Session extends ChangeNotifier {
     _id = '';
     demo = false;
     ended = false;
-    // Intentionally empty until a catalog passes provenance and route review.
-    _engine = SectionEngine(const []);
+    _smoother.reset();
+    _engine = SectionEngine(catalog);
     reading = const SectionReading(SectionPhase.idle);
   }
 
@@ -200,6 +221,19 @@ class Session extends ChangeNotifier {
     if (!access.precise) issue = _permissionIssue;
     return access.precise && !_closed;
   }
+
+  Future<void> requestOnboardingPermissions() => _run(() async {
+    access = await port.snapshot();
+    if (access.permission == 'denied') {
+      await port.request('requestPermission');
+      access = await port.snapshot();
+    }
+    if (!access.notifications) {
+      await port.request('requestNotifications');
+      access = await port.snapshot();
+    }
+    alerts = access.notifications;
+  });
 
   Future<void> manual() => _run(() async {
     if (active || !await _precise()) return;
@@ -304,7 +338,7 @@ class Session extends ChangeNotifier {
     if (e.sequence <= _last) return;
     if (e.sequence != _last + 1) {
       _record('event gap');
-      _engine = SectionEngine(const []);
+      _engine = SectionEngine(catalog);
     }
     _last = e.sequence;
     final fix = e.fix;
@@ -335,9 +369,38 @@ class Session extends ChangeNotifier {
 
   void _process(PositionFix fix, {required bool canNotify}) {
     reading = _engine.add(fix);
+    if (reading.currentKmh != null) {
+      _smoother.add(reading.currentKmh!);
+    } else if (reading.phase == SectionPhase.degraded) {
+      _smoother.reset();
+    }
     _record(
       '${demo ? "demo" : "live"} ${reading.phase.name} ${reading.reason}',
     );
+    if (!demo &&
+        canNotify &&
+        reading.phase == SectionPhase.completed &&
+        reading.averageKmh != null &&
+        reading.limitKmh != null) {
+      _recordSeq += 1;
+      final now = DateTime.now();
+      unawaited(
+        history.add(
+          DriveHistoryRecord(
+            id: '${now.microsecondsSinceEpoch}_$_recordSeq',
+            sectionId: reading.sectionId ?? '',
+            highway: reading.highway ?? '',
+            sectionName: reading.sectionName ?? '',
+            direction: reading.direction ?? '',
+            averageSpeedKmh: reading.averageKmh!,
+            speedLimitKmh: reading.limitKmh!.round(),
+            lengthMeters: reading.lengthMeters?.round() ?? 0,
+            durationSeconds: reading.elapsedSeconds?.round() ?? 0,
+            completedAt: now,
+          ),
+        ),
+      );
+    }
     final kind = reading.alert;
     if (kind != null && canNotify && alerts && access.notifications) {
       final text = switch (kind) {

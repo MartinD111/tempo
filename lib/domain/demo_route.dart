@@ -30,6 +30,10 @@ final class DemoRoute {
         lengthMeters: length.toDouble(),
         limitKmh: limit?.toDouble(),
         unambiguous: closed,
+        name: 'Demo vožnja',
+        highway: 'DEMO',
+        entryLabel: 'Start',
+        exitLabel: 'Cilj',
       );
       return DemoRoute._(section, _samples(section, gpx));
     }

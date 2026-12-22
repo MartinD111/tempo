@@ -11,7 +11,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late FakeTrackingPort port;
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'pref_onboarding_done': true});
     port = FakeTrackingPort();
   });
   testWidgets('Demo plays without prompts, even after denial', (t) async {
@@ -43,7 +43,7 @@ void main() {
     );
     await t.pump();
     await t.pump(const Duration(seconds: 2));
-    expect(find.text('DEMO'), findsOneWidget);
+    expect(find.text('DEMO'), findsWidgets);
     expect(port.requests, hasLength(1));
     for (var i = 0; i < 20; i++) {
       await t.pump(const Duration(seconds: 1));
@@ -74,16 +74,20 @@ void main() {
     await t.pumpWidget(TempoApp(port: port, locale: const Locale('sl')));
     await t.pumpAndSettle();
     expect(find.text('Pripravljenost'), findsOneWidget);
-    expect(find.text('GPS HITROST'), findsOneWidget);
+    expect(find.text('TRENUTNA'), findsOneWidget);
+    expect(find.text('POVPREČNA'), findsOneWidget);
     await t.tap(find.text('Odseki'));
     await t.pumpAndSettle();
+    expect(find.text('Podmilj – Ločica (Trojane)'), findsOneWidget);
     expect(find.text('Demo vožnja'), findsOneWidget);
     await t.tap(find.text('Zgodovina'));
     await t.pumpAndSettle();
-    expect(find.text('Tempo ne shranjuje zgodovine voženj.'), findsOneWidget);
+    expect(find.text('Zgodovina je prazna'), findsOneWidget);
     await t.tap(find.byTooltip('Nastavitve'));
     await t.pumpAndSettle();
     expect(find.text('Opozorila'), findsOneWidget);
+    expect(find.text('Politika zasebnosti'), findsOneWidget);
+    expect(find.text('Pogoji uporabe'), findsOneWidget);
     expect(port.requests, isEmpty);
   });
   test(

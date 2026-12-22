@@ -52,6 +52,12 @@ final class RoadSection {
     required this.lengthMeters,
     this.limitKmh,
     this.unambiguous = false,
+    this.name = '',
+    this.highway = '',
+    this.direction = '',
+    this.entryLabel = '',
+    this.exitLabel = '',
+    this.hasTunnels = false,
   }) {
     final limit = limitKmh;
     if (id.trim().isEmpty ||
@@ -86,6 +92,12 @@ final class RoadSection {
   final double lengthMeters;
   final double? limitKmh;
   final bool unambiguous;
+  final String name;
+  final String highway;
+  final String direction;
+  final String entryLabel;
+  final String exitLabel;
+  final bool hasTunnels;
   final _legs = <_Segment>[];
   late final GeoPoint _origin;
   late final double _entryMeters;

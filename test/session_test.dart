@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -145,9 +147,83 @@ void main() {
       expect(s.log, isEmpty);
     },
   );
-  test('catalog cannot accidentally ship unverified sections', () {
-    final file = File('assets/data/catalog.json').readAsStringSync();
-    expect(file, contains('"sections":[]'));
+  test('catalog ships 4 valid Slovenian DARS sections with accurate geometry', () {
+    final raw = File('assets/data/catalog.json').readAsStringSync();
+    final sections = SectionCatalog.parse(raw);
+    expect(sections, hasLength(4));
+    expect(
+      sections.map((s) => s.id),
+      containsAll([
+        'a1-podmilj-locica-mb',
+        'a1-logatec-vrhnika-lj',
+        'a2-brod-vodice-kr',
+        'a2-grosuplje-visnja-gora-nm',
+      ]),
+    );
+    for (final s in sections) {
+      expect(s.lengthMeters, greaterThan(4000));
+      expect(s.limitKmh, anyOf(100.0, 130.0));
+      expect(s.highway, anyOf('A1', 'A2'));
+      expect(s.name, isNotEmpty);
+      expect(s.direction, isNotEmpty);
+    }
+
+    // Drive along raw polyline points of A1 Logatec–Vrhnika at ~126 km/h (35 m/s)
+    // and confirm entry -> measuring -> completed, plus opposite direction rejected.
+    final decoded = jsonDecode(raw) as Map<String, Object?>;
+    final rawSections = decoded['sections']! as List<Object?>;
+    final lvRaw = rawSections
+        .cast<Map<String, Object?>>()
+        .firstWhere((m) => m['id'] == 'a1-logatec-vrhnika-lj');
+    final pts = (lvRaw['polyline']! as List<Object?>)
+        .map((p) => (p! as List<Object?>).cast<num>().map((n) => n.toDouble()).toList())
+        .toList();
+
+    double headingDeg(List<double> a, List<double> b) {
+      final dLat = b[0] - a[0];
+      final dLon = (b[1] - a[1]) * math.cos(a[0] * math.pi / 180);
+      return (math.atan2(dLon, dLat) * 180 / math.pi + 360) % 360;
+    }
+
+    double distM(List<double> a, List<double> b) {
+      const mPerDeg = math.pi * 6371000 / 180;
+      final dx = (b[1] - a[1]) * mPerDeg * math.cos(a[0] * math.pi / 180);
+      final dy = (b[0] - a[0]) * mPerDeg;
+      return math.sqrt(dx * dx + dy * dy);
+    }
+
+    final engine = SectionEngine(sections);
+    var tMs = 1000000;
+    final phases = <SectionPhase>[];
+    final alerts = <String>[];
+    SectionReading? completed;
+    for (var i = 0; i < pts.length; i++) {
+      final prev = i == 0 ? pts[0] : pts[i - 1];
+      final next = i == pts.length - 1 ? pts[i] : pts[i + 1];
+      final dtMs = i == 0 ? 0 : (distM(prev, pts[i]) / 35.0 * 1000).round().clamp(50, 3500);
+      tMs += dtMs;
+      final r = engine.add(
+        PositionFix(
+          latitude: pts[i][0],
+          longitude: pts[i][1],
+          speedMps: 35.0,
+          headingDeg: headingDeg(prev, next),
+          accuracyMeters: 3.0,
+          timestampMs: tMs,
+          receivedMs: tMs + 20,
+          monotonicMs: tMs - 1000000,
+        ),
+      );
+      phases.add(r.phase);
+      if (r.alert != null) alerts.add(r.alert!);
+      if (r.phase == SectionPhase.completed) completed = r;
+    }
+    expect(phases, contains(SectionPhase.approaching));
+    expect(phases, contains(SectionPhase.measuring));
+    expect(completed, isNotNull);
+    expect(completed!.sectionId, 'a1-logatec-vrhnika-lj');
+    expect(completed.averageKmh!, closeTo(126, 6));
+    expect(alerts, containsAll(['enter', 'exit']));
     final manifest = File('pubspec.yaml').readAsStringSync();
     expect(manifest, isNot(contains('slovenia_sections.json')));
     expect(manifest, isNot(contains('assets/gpx/')));

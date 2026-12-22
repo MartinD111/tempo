@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="sl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TEMPO — Spletni Wireframe (AMS Podstran / Samostojna domena)</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --wire: #e9ecf1;
+      --ink: #111827;
+      --muted: #5b6472;
+      --line: #d5dbe4;
+      --blue: #0a84ff;
+      --green: #0f8a4b;
+      --red: #e53935;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.5;
+    }
+    /* Wireframe control bar */
+    .wf-bar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: #111827;
+      color: #fff;
+      padding: 10px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 13px;
+    }
+    .wf-bar .tag {
+      background: rgba(255,255,255,0.14);
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    .wf-toggle {
+      display: flex;
+      background: rgba(255,255,255,0.12);
+      border-radius: 999px;
+      padding: 3px;
+      gap: 4px;
+    }
+    .wf-toggle button {
+      border: 0;
+      background: transparent;
+      color: rgba(255,255,255,0.8);
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .wf-toggle button.active {
+      background: #fff;
+      color: #111827;
+    }
+
+    /* Phase 1: AMS Wrapper */
+    .ams-header {
+      background: var(--surface);
+      border-bottom: 1px dashed var(--line);
+      padding: 14px 24px;
+    }
+    .ams-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .ams-nav {
+      display: flex;
+      gap: 18px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .breadcrumb {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 10px 24px 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .standalone-header {
+      display: none;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+      padding: 16px 24px;
+    }
+    body.phase2 .ams-header, body.phase2 .breadcrumb { display: none; }
+    body.phase2 .standalone-header { display: block; }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 24px 64px;
+    }
+    .section {
+      margin-bottom: 44px;
+    }
+    .section-label {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      background: var(--wire);
+      padding: 3px 9px;
+      border-radius: 6px;
+      margin-bottom: 12px;
+    }
+
+    /* Hero */
+    .hero {
+      background: var(--surface);
+      border: 1.5px dashed var(--line);
+      border-radius: 24px;
+      padding: 40px;
+      display: grid;
+      grid-template-columns: 1.25fr 0.95fr;
+      gap: 36px;
+      align-items: center;
+    }
+    @media (max-width: 820px) {
+      .hero { grid-template-columns: 1fr; padding: 24px; }
+    }
+    .hero h1 {
+      font-size: clamp(28px, 4vw, 44px);
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+      margin: 8px 0 14px;
+    }
+    .hero p { color: var(--muted); font-size: 16px; margin: 0 0 22px; }
+    .cta-row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 20px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 14px;
+      border: 1.5px solid var(--ink);
+      text-decoration: none;
+      color: var(--ink);
+      background: var(--surface);
+    }
+    .btn.primary {
+      background: var(--ink);
+      color: #fff;
+    }
+    .badges {
+      display: flex;
+      gap: 10px;
+      margin-top: 18px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .badges span {
+      border: 1px solid var(--line);
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--bg);
+    }
+
+    /* Phone Mockup (Dual Speed UI) */
+    .phone {
+      background: #0d0f12;
+      color: #fff;
+      border-radius: 34px;
+      padding: 18px 14px;
+      border: 3px solid #2b303a;
+      max-width: 310px;
+      margin: 0 auto;
+      box-shadow: 0 20px 44px rgba(17,24,39,0.16);
+    }
+    .phone-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: rgba(255,255,255,0.6);
+      margin-bottom: 14px;
+      padding: 0 4px;
+    }
+    .dual {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .speed-box {
+      background: #1a1d23;
+      border-radius: 18px;
+      padding: 14px 8px;
+      text-align: center;
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+    .speed-box.over { border-color: rgba(255,69,58,0.45); }
+    .speed-box .lbl { font-size: 9px; letter-spacing: 0.1em; color: rgba(255,255,255,0.55); font-weight: 700; }
+    .speed-box .num { font-size: 38px; font-weight: 700; line-height: 1.05; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+    .speed-box.over .num { color: #ff453a; }
+    .speed-box .unit { font-size: 10px; color: rgba(255,255,255,0.55); }
+    .pacing-pill {
+      margin-top: 8px;
+      background: #e53935;
+      color: #fff;
+      border-radius: 14px;
+      padding: 10px 12px;
+      font-size: 11.5px;
+      font-weight: 700;
+      text-align: center;
+    }
+    .sec-card {
+      margin-top: 10px;
+      background: #1a1d23;
+      border-radius: 14px;
+      padding: 10px 12px;
+      font-size: 11px;
+      color: rgba(255,255,255,0.75);
+    }
+    .bar {
+      height: 5px;
+      background: rgba(255,255,255,0.12);
+      border-radius: 999px;
+      margin-top: 6px;
+      overflow: hidden;
+    }
+    .bar > i {
+      display: block;
+      width: 58%;
+      height: 100%;
+      background: #ff453a;
+    }
+
+    /* Grids */
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+    }
+    @media (max-width: 780px) {
+      .grid-3, .grid-2 { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--surface);
+      border: 1.5px dashed var(--line);
+      border-radius: 18px;
+      padding: 20px;
+    }
+    .card h3 { margin: 0 0 6px; font-size: 16px; }
+    .card p { margin: 0; color: var(--muted); font-size: 14px; }
+    .hw-badge {
+      display: inline-block;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 6px;
+      margin-bottom: 8px;
+      background: var(--green);
+    }
+    .sign {
+      float: right;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 4px solid #e11d2e;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 13px;
+      background: #fff;
+      color: #111;
+    }
+    .trust {
+      background: var(--surface);
+      border: 1.5px dashed var(--blue);
+      border-radius: 20px;
+      padding: 26px;
+      display: grid;
+      grid-template-columns: 1.5fr 1fr;
+      gap: 20px;
+      align-items: center;
+    }
+    @media (max-width: 760px) { .trust { grid-template-columns: 1fr; } }
+    .faq details {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 10px;
+    }
+    .faq summary { font-weight: 600; cursor: pointer; }
+    .faq p { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
+    footer {
+      border-top: 1px dashed var(--line);
+      padding: 24px 0 0;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    footer a { color: var(--blue); text-decoration: none; margin-right: 14px; }
+  </style>
+</head>
+<body>
+  <div class="wf-bar">
+    <div><span class="tag">WIREFRAME</span> TEMPO spletna predstavitev — nizkofidelitetni osnutek strukture</div>
+    <div class="wf-toggle">
+      <button id="t-p1" class="active" onclick="setPhase(1)">Faza 1: AMS podstran (/tempo)</button>
+      <button id="t-p2" onclick="setPhase(2)">Faza 2: Samostojna domena (tempo.si)</button>
+    </div>
+  </div>
+
+  <!-- Faza 1: Obstoječa AMS navigacija -->
+  <div class="ams-header">
+    <div class="ams-inner">
+      <strong>[AMS d.o.o. LOGO]</strong>
+      <div class="ams-nav">
+        <span>Domov</span>
+        <span>Storitve / Rešitve</span>
+        <strong style="color:#0a84ff;">TEMPO</strong>
+        <span>O nas</span>
+        <span>Kontakt</span>
+      </div>
+    </div>
+  </div>
+  <div class="breadcrumb">AMS d.o.o. &nbsp;/&nbsp; Rešitve &nbsp;/&nbsp; <strong>TEMPO</strong> &nbsp;·&nbsp; predviden URL: <code>ams-[domena].si/tempo</code></div>
+
+  <!-- Faza 2: Samostojna glava -->
+  <div class="standalone-header">
+    <div class="ams-inner">
+      <strong>TEMPO</strong>
+      <div class="ams-nav">
+        <span>Kako deluje</span>
+        <span>Odseki</span>
+        <span>Zasebnost</span>
+        <span>FAQ</span>
+        <strong style="color:#0a84ff;">Prenesi aplikacijo</strong>
+      </div>
+    </div>
+  </div>
+
+  <main class="container">
+    <!-- 1. HERO -->
+    <section class="section">
+      <span class="section-label">Sekcija 1 · Hero</span>
+      <div class="hero">
+        <div>
+          <span class="section-label" style="background:#e8f2ff;color:#0a84ff;">Slovenija · A1 &amp; A2</span>
+          <h1>Sekcijsko merjenje hitrosti brez stresa in brez oblaka.</h1>
+          <p>TEMPO spremlja tvojo trenutno in povprečno hitrost na vseh štirih uradnih odsekih DARS. Ob prekoračitvi ti v trenutku izračuna hitrost za varen povratek v omejitev.</p>
+          <div class="cta-row">
+            <a class="btn primary" href="#prenos">[App Store gumb]</a>
+            <a class="btn" href="#prenos">[Google Play gumb]</a>
+          </div>
+          <div class="badges">
+            <span>✓ 100 % lokalna obdelava</span>
+            <span>✓ Brez računa in naročnine</span>
+            <span>✓ Lokalna zgodovina voženj</span>
+          </div>
+        </div>
+        <div>
+          <div class="phone">
+            <div class="phone-top"><span>TEMPO</span><span>A1 · 130 km/h</span></div>
+            <div class="dual">
+              <div class="speed-box">
+                <div class="lbl">TRENUTNA</div>
+                <div class="num">128</div>
+                <div class="unit">km/h</div>
+              </div>
+              <div class="speed-box over">
+                <div class="lbl">POVPREČNA</div>
+                <div class="num">136</div>
+                <div class="unit">km/h</div>
+              </div>
+            </div>
+            <div class="pacing-pill">↓ Za varno povprečje vozi 122 km/h</div>
+            <div class="sec-card">
+              Logatec – Vrhnika &nbsp;·&nbsp; še 3,1 km
+              <div class="bar"><i></i></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. KAKO DELUJE -->
+    <section class="section">
+      <span class="section-label">Sekcija 2 · Kako deluje (3 koraki)</span>
+      <div class="grid-3">
+        <div class="card">
+          <h3>1. Samodejna zaznava vstopa</h3>
+          <p>Ko vstopiš na odsek A1 ali A2, usmerjeni GPS portal zazna pravo smer vožnje in sproži merjenje povprečne hitrosti.</p>
+        </div>
+        <div class="card">
+          <h3>2. Dvojni prikaz hitrosti</h3>
+          <p>Levo vidiš trenutno GPS hitrost, desno povprečno hitrost v sekciji. Če presežeš omejitev, se spodaj dinamično pojavi priporočena hitrost.</p>
+        </div>
+        <div class="card">
+          <h3>3. Lokalni povzetek</h3>
+          <p>Po izstopu se rezultat samodejno shrani v lokalno zgodovino na telefonu — brez pošiljanja podatkov na strežnik.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. ODSEKI -->
+    <section class="section">
+      <span class="section-label">Sekcija 3 · Pokriti uradni odseki DARS</span>
+      <div class="grid-2">
+        <div class="card">
+          <div class="sign">100</div>
+          <span class="hw-badge">A1</span>
+          <h3>Podmilj – Ločica (Trojane)</h3>
+          <p>smer Maribor · 11,8 km · vključuje predore</p>
+        </div>
+        <div class="card">
+          <div class="sign">130</div>
+          <span class="hw-badge">A1</span>
+          <h3>Logatec – Vrhnika</h3>
+          <p>smer Ljubljana · 7,2 km · zaprti odsek</p>
+        </div>
+        <div class="card">
+          <div class="sign">130</div>
+          <span class="hw-badge">A2</span>
+          <h3>Ljubljana Brod – Vodice</h3>
+          <p>smer Kranj · 6,8 km · odprti odsek</p>
+        </div>
+        <div class="card">
+          <div class="sign">100</div>
+          <span class="hw-badge">A2</span>
+          <h3>Grosuplje – Višnja Gora</h3>
+          <p>smer Novo mesto · 5,2 km · višnjegorski klanec</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. ZASEBNOST -->
+    <section class="section">
+      <span class="section-label">Sekcija 4 · Zasebnost in lokalna zgodovina</span>
+      <div class="trust">
+        <div>
+          <h3 style="margin:0 0 8px;">Vsi tvoji podatki ostanejo na tvojem telefonu.</h3>
+          <p style="margin:0;color:var(--muted);font-size:14.5px;">TEMPO nima uporabniških računov, strežnikov, oglasov ali analitičnih sledilnikov. Zaključeni odseki se shranijo izključno v lokalno zgodovino naprave, ki jo lahko kadar koli izbrišeš.</p>
+        </div>
+        <div class="card" style="background:var(--bg);">
+          <p>✓ 0 poslanih GPS koordinat</p>
+          <p>✓ GDPR &amp; ZVOP-2 skladno</p>
+          <p>✓ Izbris zgodovine z enim klikom</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. FAQ -->
+    <section class="section faq">
+      <span class="section-label">Sekcija 5 · Pogosta vprašanja</span>
+      <details open>
+        <summary>Zakaj TEMPO kaže 2–3 km/h manj kot avtomobilski števec?</summary>
+        <p>Avtomobilski števci po evropskem predpisu UN ECE R39 serijsko kažejo nekoliko višjo hitrost od dejanske. GPS hitrost odraža dejansko hitrost glede na tla, ki je osnova tudi za uradne meritve.</p>
+      </details>
+      <details>
+        <summary>Kaj se zgodi v predorih na Trojanah?</summary>
+        <p>Če se GPS signal v predoru začasno izgubi, TEMPO ohrani zaprt odsek in po vrnitvi signala pred izstopom varno zaključi meritev na podlagi dejanskega časa prehoda.</p>
+      </details>
+      <details>
+        <summary>Ali se zgodovina voženj shranjuje?</summary>
+        <p>Da — zaključeni odseki se samodejno shranijo <strong>lokalno na napravi</strong> (brez surovih GPS sledi in brez oblaka). Zgodovino lahko kadar koli izbrišeš v zavihku Zgodovina.</p>
+      </details>
+    </section>
+
+    <!-- FOOTER -->
+    <footer id="prenos">
+      <div>
+        <a href="../legal/privacy-policy.html">Politika zasebnosti</a>
+        <a href="../legal/terms-of-service.html">Pogoji uporabe</a>
+        <a href="mailto:[E-POSTA]">Kontakt podpore</a>
+      </div>
+      <div>© 2026 AMS d.o.o. · Vse pravice pridržane.</div>
+    </footer>
+  </main>
+
+  <script>
+    function setPhase(phase) {
+      document.body.classList.toggle('phase2', phase === 2);
+      document.getElementById('t-p1').classList.toggle('active', phase === 1);
+      document.getElementById('t-p2').classList.toggle('active', phase === 2);
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="sl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TEMPO — Politika zasebnosti / Privacy Policy</title>
+  <style>
+    :root {
+      --bg: #f4f5f7;
+      --card: #ffffff;
+      --text: #111827;
+      --sub: #4b5563;
+      --border: #e5e7eb;
+      --accent: #007aff;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b0d11;
+        --card: #15181e;
+        --text: #f3f4f6;
+        --sub: #9ca3af;
+        --border: #262b35;
+        --accent: #0a84ff;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .wrap {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 32px 20px 64px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+    .brand { font-weight: 800; letter-spacing: 0.04em; font-size: 18px; }
+    .lang-toggle button {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lang-toggle button.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    article {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 32px;
+    }
+    h1 { margin: 0 0 6px; font-size: 28px; letter-spacing: -0.02em; }
+    h2 { margin: 28px 0 8px; font-size: 18px; }
+    p, li { color: var(--sub); font-size: 15px; }
+    .meta { font-size: 13px; color: var(--sub); margin-bottom: 20px; }
+    .note {
+      border-left: 3px solid var(--accent);
+      padding: 10px 14px;
+      background: rgba(0, 122, 255, 0.07);
+      border-radius: 8px;
+      margin: 18px 0;
+      color: var(--text);
+      font-size: 14px;
+    }
+    footer {
+      margin-top: 28px;
+      font-size: 13px;
+      color: var(--sub);
+      text-align: center;
+    }
+    footer a { color: var(--accent); text-decoration: none; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">TEMPO · AMS d.o.o.</div>
+      <div class="lang-toggle">
+        <button id="btn-sl" class="active" onclick="setLang('sl')">Slovenščina</button>
+        <button id="btn-en" onclick="setLang('en')">English</button>
+      </div>
+    </header>
+
+    <article id="lang-sl">
+      <h1>Politika zasebnosti</h1>
+      <div class="meta">Zadnja posodobitev: 22. december 2026 · Velja za mobilno aplikacijo TEMPO (iOS in Android)</div>
+
+      <div class="note">
+        <strong>Ključno načelo:</strong> TEMPO deluje brez uporabniškega računa, brez oblaka in brez sledenja. Vsi izračuni hitrosti in lokalna zgodovina voženj ostanejo izključno na vaši napravi.
+      </div>
+
+      <h2>1. Upravljavec podatkov</h2>
+      <p>
+        Aplikacijo TEMPO zagotavlja podjetje <strong>AMS d.o.o.</strong>, [NASLOV SEDEŽA], [POŠTNA ŠTEVILKA IN KRAJ], Slovenija (matična številka: [MATIČNA ŠT.], davčna številka: [DAVČNA ŠT.]).<br />
+        Kontakt za vprašanja glede zasebnosti: <a href="mailto:[E-POSTA]">[E-POŠTA]</a>
+      </p>
+
+      <h2>2. Katere podatke obdelujemo</h2>
+      <ul>
+        <li><strong>Natančna lokacija (GPS / GNSS):</strong> uporablja se izključno med aktivno vožnjo (tudi ob zaklenjenem zaslonu) za prikaz trenutne hitrosti, zaznavo vstopa in izstopa na sekcijskih portalih ter izračun povprečne hitrosti. Surove GPS koordinate se <strong>ne pošiljajo na noben strežnik</strong> in se ob koncu vožnje izbrišejo iz začasnega pomnilnika.</li>
+        <li><strong>Lokalna zgodovina voženj:</strong> ob zaključku odseka aplikacija v lokalni pomnilnik vaše naprave samodejno shrani povzetek (ime odseka, avtocesto, smer, izračunano povprečno hitrost, omejitev, dolžino, trajanje in datum/čas). Zgodovina ne vsebuje surovih GPS sledi poti.</li>
+        <li><strong>Nastavitve aplikacije:</strong> lokalno shranjene preference (temni/svetli način, jezik, vklop obvestil, zaključen uvodni vodič).</li>
+      </ul>
+
+      <h2>3. Česa NE zbiramo</h2>
+      <ul>
+        <li>Ne zahtevamo registracije, imena, e-pošte ali telefonske številke.</li>
+        <li>Ne uporabljamo oglasnih SDK-jev, piškotkov za sledenje ali analitičnih storitev tretjih oseb.</li>
+        <li>Ne prodajamo in ne posredujemo nobenih podatkov tretjim osebam ali državnim organom.</li>
+      </ul>
+
+      <h2>4. Dovoljenja naprave</h2>
+      <ul>
+        <li><strong>Lokacija (Med uporabo / Natančna):</strong> potrebna za delovanje merilnika hitrosti in prepoznavanje portalov.</li>
+        <li><strong>Obvestila (neobvezno):</strong> uporabljena samo za lokalna zvočna in zaslonska opozorila ob vstopu, izstopu ali prekoračitvi omejitve.</li>
+      </ul>
+      <p>Vsako dovoljenje lahko kadar koli prekličete v nastavitvah iOS ali Android naprave.</p>
+
+      <h2>5. Hramba in brisanje podatkov</h2>
+      <p>Vsi podatki so shranjeni izključno na vaši napravi (največ zadnjih 200 zaključenih odsekov). Posamezen zapis lahko izbrišete s potegom v levo, celotno zgodovino pa z gumbom <em>»Počisti vse«</em> v zavihku <em>Zgodovina</em>. Ob odstranitvi aplikacije se vsi lokalni podatki trajno izbrišejo.</p>
+
+      <h2>6. Vaše pravice (GDPR in ZVOP-2)</h2>
+      <p>Skladno s Splošno uredbo o varstvu podatkov (GDPR) in Zakonom o varstvu osebnih podatkov (ZVOP-2) imate pravico do dostopa, popravka, izbrisa in omejitve obdelave. Ker AMS d.o.o. osebnih podatkov ne hrani na svojih strežnikih, te pravice uresničujete neposredno v aplikaciji in nastavitvah naprave. Prav tako imate pravico vložiti pritožbo pri Informacijskem pooblaščencu RS (<a href="https://www.ip-rs.si">www.ip-rs.si</a>).</p>
+
+      <h2>7. Spremembe politike zasebnosti</h2>
+      <p>Morebitne posodobitve te politike bodo objavljene na tej strani in v aplikaciji TEMPO z novim datumom zadnje posodobitve.</p>
+    </article>
+
+    <article id="lang-en" class="hidden">
+      <h1>Privacy Policy</h1>
+      <div class="meta">Last updated: December 22, 2026 · Applies to the TEMPO mobile app (iOS and Android)</div>
+
+      <div class="note">
+        <strong>Core principle:</strong> TEMPO requires no account, uses no cloud servers, and performs zero tracking. All speed calculations and local drive history stay strictly on your device.
+      </div>
+
+      <h2>1. Data Controller</h2>
+      <p>
+        TEMPO is provided by <strong>AMS d.o.o.</strong>, [STREET ADDRESS], [POSTAL CODE AND CITY], Slovenia (registration no.: [REG NO.], VAT ID: [VAT ID]).<br />
+        Privacy contact: <a href="mailto:[E-POSTA]">[E-POSTA]</a>
+      </p>
+
+      <h2>2. Data We Process</h2>
+      <ul>
+        <li><strong>Precise Location (GPS / GNSS):</strong> processed strictly during an active drive (including while the screen is locked) to display live speed, detect section entry/exit portals, and compute average speed. Raw GPS coordinates are <strong>never transmitted to any server</strong> and are discarded from volatile memory when the drive stops.</li>
+        <li><strong>Local Drive History:</strong> when a section finishes, TEMPO stores a summary solely in your device's local storage (section name, motorway, direction, average speed, limit, length, duration, and timestamp). Raw GPS breadcrumb tracks are not stored.</li>
+        <li><strong>App Preferences:</strong> theme mode, language, alert preference, and onboarding completion flag saved locally.</li>
+      </ul>
+
+      <h2>3. What We Do NOT Collect</h2>
+      <ul>
+        <li>No account registration, name, email address, or phone number.</li>
+        <li>No third-party advertising SDKs, tracking cookies, or analytics tools.</li>
+        <li>No selling or sharing of user data with third parties.</li>
+      </ul>
+
+      <h2>4. Device Permissions</h2>
+      <ul>
+        <li><strong>Precise Location (While Using):</strong> required for speed display and section portal detection.</li>
+        <li><strong>Notifications (Optional):</strong> used exclusively for local entry, exit, and over-limit alerts.</li>
+      </ul>
+      <p>You can revoke any permission at any time in your iOS or Android device settings.</p>
+
+      <h2>5. Retention &amp; Deletion</h2>
+      <p>All data remains strictly on your device (capped at the latest 200 completed sections). Swipe left to delete individual records or tap <em>Clear all</em> in the <em>History</em> tab. Uninstalling the app permanently removes all local data.</p>
+
+      <h2>6. Your Rights (GDPR)</h2>
+      <p>Under the EU General Data Protection Regulation (GDPR), you have full control over your data directly inside the app and device settings because AMS d.o.o. stores no personal data on remote servers. You may also lodge a complaint with the Information Commissioner of the Republic of Slovenia (<a href="https://www.ip-rs.si">www.ip-rs.si</a>).</p>
+
+      <h2>7. Updates</h2>
+      <p>Any changes to this Privacy Policy will be published on this page and inside the TEMPO app with an updated revision date.</p>
+    </article>
+
+    <footer>
+      © 2026 AMS d.o.o. · <a href="./terms-of-service.html">Pogoji uporabe / Terms of Service</a> · <a href="../wireframe/tempo-subpage-wireframe.html">TEMPO</a>
+    </footer>
+  </div>
+  <script>
+    function setLang(lang) {
+      document.getElementById('lang-sl').classList.toggle('hidden', lang !== 'sl');
+      document.getElementById('lang-en').classList.toggle('hidden', lang !== 'en');
+      document.getElementById('btn-sl').classList.toggle('active', lang === 'sl');
+      document.getElementById('btn-en').classList.toggle('active', lang === 'en');
+      document.documentElement.lang = lang;
+    }
+  </script>
+</body>
+</html>
