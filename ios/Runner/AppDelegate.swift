@@ -14,6 +14,7 @@ import UserNotifications
     UNUserNotificationCenter.current().delegate = TempoAlerts.shared
     // Restore opted-in system monitors before any scene or Flutter view exists.
     TempoNativeEngine.shared.restore()
+    TempoActivityKit.live.clearLeftovers()
     return launched
   }
 
@@ -26,6 +27,7 @@ import UserNotifications
     if !engine.run() { NSLog("Tempo: the Flutter engine did not start") }
     GeneratedPluginRegistrant.register(with: engine)
     TempoNativeEngine.shared.attach(binaryMessenger: engine.binaryMessenger)
+    TempoActivityKit.attach(binaryMessenger: engine.binaryMessenger)
     self.engine = engine
     return engine
   }

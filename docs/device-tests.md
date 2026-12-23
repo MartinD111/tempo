@@ -49,6 +49,53 @@ Also: a jam through a portal, a locked iPhone through a tunnel (compare the aver
 
 Accept when the drive starts before the portal in at least 11 of 12 passes per platform and never in the opposite direction. On late wakes change only the region radii in `assets/data/catalog.json`, then repeat. Until then the app and store text must not promise reliability.
 
+## Car displays: nothing seen in a car yet
+
+Checked on the Mac only: the life cycle in Swift tests, the card layouts as rendered images, and the builds. A passenger operates the phone. Never exceed the limit for a test.
+
+### iPhone Live Activity (iOS 26 for CarPlay)
+
+A manual drive starts the card, because the app is open. An automatic drive starts in the background, where iOS normally refuses a card; it gets one only once the app is opened.
+
+1. Parked: start a drive and lock the phone. The card is on the Lock Screen. Stop in the app and it disappears.
+2. Remove the card by swiping. The drive continues and the card stays away until the next drive.
+3. Lose GPS during a drive, for example in a garage. Within about 5 s the current speed becomes "—" and the text says that GPS is unreliable. The large number changes to the trip average, with its label, as on the phone. Switching Location Services off ends the drive and removes the card.
+4. Force quit Tempo during a drive. Within 15 s the card says "Ni svežih podatkov". Reopening Tempo removes it.
+5. Turn off Settings → Tempo → Live Activities. A drive works as before.
+6. CarPlay Simulator, then the car: average, limit and current speed match the phone, and the text is readable at arm's length.
+7. Drive a section with the phone locked. The final average stays for about 60 s after the drive ends.
+
+| Check | iOS | Where (Simulator / car) | Result |
+| --- | --- | --- | --- |
+| Manual drive, phone locked | | | |
+| Values match the phone | | | |
+| Old values never look current | | | |
+| Card gone after the drive | | | |
+
+### Card without opening the app (experiment, Task 5)
+
+Decides whether automatic drives can have a card. The action exists only in a build made with:
+
+```sh
+FLUTTER_XCODE_TEMPO_SWIFT_FLAGS=TEMPO_CAR_TEST flutter build ios --release
+```
+
+1. Install that build and open Tempo once. Then leave it; do not force quit.
+2. Shortcuts → Automation → + → CarPlay → Connects → Run Immediately → New Blank Automation → add the Tempo action "Tempo: preizkus kartice CarPlay".
+3. Lock the phone, wait a minute and connect CarPlay. Do not touch the phone.
+4. A card should appear and count to 8/8 over about 16 s, then say "Tempo je pripravljen". Each line ends in "ozadje" (background) or "odprta" (open).
+5. Repeat after a restart and first unlock, and once more after force quitting Tempo.
+6. With automatic start on, drive into a section without touching the phone. The same card should turn into the drive.
+
+| Question | Yes / no | Note |
+| --- | --- | --- |
+| Did the card appear without a tap? | | |
+| Did iOS ask for confirmation? | | |
+| Did it count to 8/8 with "ozadje"? | | |
+| Did it show in CarPlay? | | |
+| After a restart? After a force quit? | | |
+| Did it become the automatic drive? | | |
+
 ## Isolated iOS simulator probe
 
 This is a test-only target on a disposable device. Grant only simulated while-in-use location. It rejects hardware and does not request permissions. For live testing use the normal app. Use an external simulator set and remove it after testing.

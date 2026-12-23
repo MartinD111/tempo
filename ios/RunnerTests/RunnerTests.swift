@@ -132,3 +132,167 @@ final class RunnerTests: XCTestCase {
     #endif
   }
 }
+
+@MainActor
+private final class FakeActivitySystem: TempoActivitySystem {
+  var canStart = true
+  var refuses = false
+  var dismissed = false
+  var log: [String] = []
+  var shown: TempoCarView?
+  var slow = false
+
+  func start(_ view: TempoCarView) -> Bool {
+    log.append("start")
+    if refuses { return false }
+    shown = view
+    return true
+  }
+  func update(_ view: TempoCarView) async {
+    if slow { try? await Task.sleep(for: .milliseconds(50)) }
+    log.append("update")
+    shown = view
+  }
+  func end(_ result: TempoCarView?) async {
+    log.append(result == nil ? "end" : "end \(result!.averageKmh ?? -1)")
+    shown = result
+  }
+  func endLeftovers() async { log.append("leftovers") }
+}
+
+@MainActor
+final class LiveActivityTests: XCTestCase {
+  private func view(_ average: Int?, phase: String = "measuring", over: Bool = false)
+    -> TempoCarView
+  {
+    var map: [String: Any] = [
+      "phase": phase, "status": "Merjenje poteka", "language": "sl", "overLimit": over,
+      "sectionAverage": true, "limitKmh": 100, "currentKmh": NSNull(),
+    ]
+    if let average { map["averageKmh"] = average }
+    return TempoCarView(map: map)!
+  }
+
+  func testUnknownValuesAreDashesAndAStandstillIsZero() {
+    let unknown = view(nil)
+    XCTAssertEqual(unknown.average(stale: false), "—")
+    XCTAssertEqual(unknown.current(stale: false), "—")
+    XCTAssertEqual(unknown.remaining, nil)
+    let still = TempoCarView(map: ["phase": "measuring", "status": "", "currentKmh": 0])!
+    XCTAssertEqual(still.current(stale: false), "0")
+    XCTAssertNil(TempoCarView(map: ["status": "x"]))
+    XCTAssertNil(TempoCarView(map: nil))
+  }
+
+  func testAStaleViewShowsNoOldSpeedAndNoWarning() {
+    let old = view(104, over: true)
+    XCTAssertEqual(old.average(stale: false), "104")
+    XCTAssertTrue(old.warns(stale: false))
+    XCTAssertEqual(old.average(stale: true), "—")
+    XCTAssertFalse(old.warns(stale: true))
+    XCTAssertEqual(old.headline(stale: true), "Ni svežih podatkov")
+    XCTAssertEqual(old.headline(stale: false), "Merjenje poteka")
+  }
+
+  func testLabelsFollowTheAppLanguage() {
+    let en = TempoCarView(map: ["phase": "waiting", "status": "", "language": "en"])!
+    XCTAssertEqual(en.averageLabel, "Trip average")
+    XCTAssertEqual(view(90).averageLabel, "Povprečje odseka")
+    XCTAssertEqual(view(90).shortAverageLabel, "Povpr. odseka")
+    XCTAssertEqual(en.shortAverageLabel, "Trip avg")
+    XCTAssertEqual(en.headline(stale: true), "No fresh data")
+  }
+
+  func testAViewSurvivesEncoding() throws {
+    let before = view(97)
+    let after = try JSONDecoder().decode(TempoCarView.self, from: JSONEncoder().encode(before))
+    XCTAssertEqual(before, after)
+  }
+
+  func testADriveStartsOnceUpdatesAndKeepsTheResult() async {
+    let system = FakeActivitySystem()
+    let live = TempoLiveActivity(system)
+    live.update(view(90))
+    await live.settled()
+    live.update(view(91))
+    await live.settled()
+    live.end(view(92, phase: "completed"))
+    await live.settled()
+    XCTAssertEqual(system.log, ["leftovers", "start", "update", "end 92"])
+  }
+
+  func testNothingStartsInTheBackgroundButAnOpenAppCatchesUp() async {
+    let system = FakeActivitySystem()
+    system.canStart = false
+    let live = TempoLiveActivity(system)
+    live.update(view(90))
+    await live.settled()
+    XCTAssertEqual(system.log, [])
+    system.canStart = true
+    live.update(view(91))
+    await live.settled()
+    XCTAssertEqual(system.log, ["leftovers", "start"])
+  }
+
+  func testAnEndWithoutACardDoesNothing() async {
+    let system = FakeActivitySystem()
+    let live = TempoLiveActivity(system)
+    live.end(view(90))
+    await live.settled()
+    XCTAssertEqual(system.log, [])
+  }
+
+  func testARefusedCardIsNotAskedForAgainInTheSameDrive() async {
+    let system = FakeActivitySystem()
+    system.refuses = true
+    let live = TempoLiveActivity(system)
+    for average in 90...93 {
+      live.update(view(average))
+      await live.settled()
+    }
+    XCTAssertEqual(system.log.filter { $0 == "start" }.count, 1)
+    live.end(nil)
+    system.refuses = false
+    live.update(view(80))
+    await live.settled()
+    XCTAssertEqual(system.log.last, "start")
+    XCTAssertEqual(system.shown, view(80))
+  }
+
+  func testACardTheDriverRemovedStaysAwayUntilTheNextDrive() async {
+    let system = FakeActivitySystem()
+    let live = TempoLiveActivity(system)
+    live.update(view(90))
+    await live.settled()
+    system.dismissed = true
+    live.update(view(91))
+    await live.settled()
+    live.update(view(92))
+    await live.settled()
+    XCTAssertEqual(system.log, ["leftovers", "start"])
+    live.end(nil)
+    system.dismissed = false
+    live.update(view(80))
+    await live.settled()
+    XCTAssertEqual(system.log, ["leftovers", "start", "leftovers", "start"])
+  }
+
+  func testASlowSystemGetsOnlyTheLatestViewAndNeverOneAfterTheEnd() async {
+    let system = FakeActivitySystem()
+    system.slow = true
+    let live = TempoLiveActivity(system)
+    live.update(view(90))
+    await live.settled()
+    live.update(view(91))
+    try? await Task.sleep(for: .milliseconds(10))
+    for average in 92...99 { live.update(view(average)) }
+    await live.settled()
+    XCTAssertEqual(system.log.filter { $0 == "update" }.count, 2)
+    XCTAssertEqual(system.shown, view(99))
+    live.update(view(100))
+    live.end(nil)
+    await live.settled()
+    XCTAssertEqual(system.log.last, "end")
+    XCTAssertNil(system.shown)
+  }
+}
