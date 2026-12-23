@@ -44,13 +44,15 @@ internal object DriveNotifications {
             .setVisibility(Notification.VISIBILITY_PRIVATE)
     }
 
-    fun active(context: Context, automatic: Boolean): Notification {
+    fun active(context: Context, automatic: Boolean, section: String? = null): Notification {
         manager(context)
         val stop = PendingIntent.getService(context, 1,
             Intent(context, TempoLocationService::class.java).setAction(TempoLocationService.STOP),
             PendingIntent.FLAG_IMMUTABLE)
         return base(context, DRIVE)
-            .setContentText(context.getString(if (automatic) R.string.wake_status else R.string.manual_status))
+            .setContentText(
+                if (section != null) context.getString(R.string.drive_status, section)
+                else context.getString(if (automatic) R.string.wake_status else R.string.manual_status))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .addAction(Notification.Action.Builder(null, context.getString(R.string.stop_drive), stop).build())

@@ -10,18 +10,29 @@ internal class SessionQueue {
         private set
     var validating = false
         private set
+    /** A wake that became a drive. */
+    var promoted = false
+        private set
 
     fun begin(automatic: Boolean) {
         fixes.clear()
         sequence = 0
         sessionId = UUID.randomUUID().toString()
         validating = automatic
+        promoted = false
+    }
+
+    fun promote(): Boolean {
+        if (!validating) return false
+        validating = false
+        promoted = true
+        return true
     }
 
     fun append(payload: Map<String, Any>): Map<String, Any> {
         val event = payload + mapOf(
             "version" to 1, "sessionId" to sessionId, "sequence" to ++sequence,
-            "source" to if (validating) "automatic" else "manual",
+            "source" to if (validating || promoted) "automatic" else "manual",
         )
         if (fixes.size == 32) fixes.removeFirst()
         fixes.addLast(event)
@@ -33,6 +44,7 @@ internal class SessionQueue {
     fun end() {
         fixes.clear()
         validating = false
+        promoted = false
         sessionId = ""
     }
 }

@@ -1,6 +1,7 @@
 package si.sekcijsko.sekcijsko_merjenje.core
 
 import android.annotation.SuppressLint
+import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -28,6 +29,7 @@ internal object Capture {
     var latencyMs: Long? = null
     var wakeClock = 0L
     var startReply: ((Boolean) -> Unit)? = null
+    var promoter: ((String) -> Boolean)? = null
     val active get() = queue.sessionId.isNotEmpty()
 
     fun started() {
@@ -55,12 +57,15 @@ class TempoLocationService : Service() {
         const val STOP = "si.sekcijsko.action.STOP_DRIVE"
         private const val START = "si.sekcijsko.action.START_DRIVE"
         private const val MAX_DRIVE_MS = 6 * 60 * 60 * 1000L
-        private const val MAX_WAKE_MS = 60_000L
+        // A wake comes minutes before the portal; Dart normally decides sooner.
+        private const val MAX_WAKE_MS = 20 * 60 * 1000L
+        private const val MAX_AUTOMATIC_MS = 90 * 60 * 1000L
+        private const val LISTENER_MS = 30_000L
 
         fun start(context: Context, wake: String? = null, reply: ((Boolean) -> Unit)? = null) {
             val validating = wake != null
             if (Capture.active || !context.canLocate() || !context.hasPlayServices() ||
-                (validating && !Automatic.allowed(context))) {
+                (validating && (!Automatic.allowed(context) || Automatic.blocked(context)))) {
                 reply?.invoke(false)
                 return
             }
@@ -87,6 +92,16 @@ class TempoLocationService : Service() {
             DriveNotifications.alert(context, "fallback", context.getString(R.string.manual_fallback))
         }
 
+        fun promote(title: String): Boolean = Capture.promoter?.invoke(title) ?: false
+
+        /** Ends a waiting wake or an automatic drive. Manual drives are untouched. */
+        fun end(context: Context, reason: String): Boolean {
+            if (!Capture.active || !(Capture.queue.validating || Capture.queue.promoted)) return false
+            if (reason == "user") Automatic.block(context)
+            stop(context, reason)
+            return true
+        }
+
         fun stop(context: Context, reason: String = "stopped") {
             if (!Capture.active) return
             Capture.finish(reason)
@@ -97,11 +112,13 @@ class TempoLocationService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var session = ""
     private var callback: LocationCallback? = null
+    private var promoter: ((String) -> Boolean)? = null
     private val client by lazy { LocationServices.getFusedLocationProviderClient(this) }
     private fun ownsSession() = session.isNotEmpty() && Capture.queue.sessionId == session
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == STOP) {
+            if (Capture.queue.validating || Capture.queue.promoted) Automatic.block(this)
             Capture.finish("stopped")
             stopSelf()
         } else if (intent?.action != START || intent.getStringExtra("session") != Capture.queue.sessionId) {
@@ -115,6 +132,8 @@ class TempoLocationService : Service() {
                     fail("accessLost")
                 } else {
                     subscribe(automatic)
+                    // Dart measures and decides, also when no screen exists.
+                    if (automatic) TempoEngine.obtain(applicationContext)
                 }
             } catch (error: RuntimeException) {
                 fail(error.javaClass.simpleName)
@@ -131,7 +150,7 @@ class TempoLocationService : Service() {
 
     @SuppressLint("MissingPermission")
     private fun subscribe(automatic: Boolean) {
-        val duration = if (automatic) MAX_WAKE_MS else MAX_DRIVE_MS
+        val duration = if (automatic) MAX_WAKE_MS + MAX_AUTOMATIC_MS else MAX_DRIVE_MS
         val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000)
             .setMinUpdateIntervalMillis(500)
             .setMaxUpdateAgeMillis(0)
@@ -140,7 +159,8 @@ class TempoLocationService : Service() {
         val listener = object : LocationCallback() {
             override fun onLocationResult(result: LocationResult) {
                 if (!ownsSession()) return
-                if (!canLocate() || (automatic && !Automatic.allowed(this@TempoLocationService))) {
+                if (!canLocate() ||
+                    (Capture.queue.validating && !Automatic.allowed(this@TempoLocationService))) {
                     fail("accessLost")
                     return
                 }
@@ -168,7 +188,23 @@ class TempoLocationService : Service() {
             .addOnSuccessListener { if (ownsSession()) Capture.started() }
             .addOnFailureListener { fail(it.javaClass.simpleName) }
         handler.postDelayed({ if (!Capture.running) fail("startTimeout") }, 10000)
-        handler.postDelayed({ if (ownsSession()) stop(this, "expired") }, duration)
+        val expiry = Runnable { if (ownsSession()) stop(this, "expired") }
+        handler.postDelayed(expiry, if (automatic) MAX_WAKE_MS else MAX_DRIVE_MS)
+        if (!automatic) return
+        handler.postDelayed({
+            if (ownsSession() && Capture.queue.validating && Capture.sink == null) stop(this, "noListener")
+        }, LISTENER_MS)
+        promoter = { title ->
+            if (!ownsSession() || !Capture.queue.promote()) false
+            else {
+                handler.removeCallbacks(expiry)
+                handler.postDelayed(expiry, MAX_AUTOMATIC_MS)
+                getSystemService(NotificationManager::class.java)
+                    .notify(4101, DriveNotifications.active(this, true, title))
+                true
+            }
+        }
+        Capture.promoter = promoter
     }
 
     override fun onDestroy() {
@@ -179,13 +215,18 @@ class TempoLocationService : Service() {
             Capture.health = "accessLost"
         }
         callback = null
+        if (Capture.promoter === promoter) Capture.promoter = null
         if (ownsSession()) Capture.finish("serviceEnded")
         stopForeground(STOP_FOREGROUND_REMOVE)
+        Automatic.rearm(applicationContext)
         super.onDestroy()
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        if (ownsSession()) stop(this, "taskRemoved")
+        // Swiping the app away ends a manual drive. Automatic drives carry on.
+        if (ownsSession() && !Capture.queue.validating && !Capture.queue.promoted) {
+            stop(this, "taskRemoved")
+        }
         super.onTaskRemoved(rootIntent)
     }
 

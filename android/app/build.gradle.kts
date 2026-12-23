@@ -24,11 +24,6 @@ android {
         versionName = flutter.versionName
     }
 
-    sourceSets {
-        getByName("release").java.srcDir("src/manual/kotlin")
-        maybeCreate("profile").java.srcDir("src/manual/kotlin")
-    }
-
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName("debug")
@@ -44,6 +39,8 @@ kotlin {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    // Android ships only a stub of org.json to local unit tests.
+    testImplementation("org.json:json:20180813")
     // Native FusedLocationProviderClient for reliable ForegroundService GPS telemetry
     implementation("com.google.android.gms:play-services-location:21.3.0")
 }

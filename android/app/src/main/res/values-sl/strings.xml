@@ -2,7 +2,8 @@
     <string name="trip_channel">Aktivna vožnja</string>
     <string name="warning_channel">Opozorila med vožnjo</string>
     <string name="manual_status">Ročna vožnja · Diagnostika lokacije</string>
-    <string name="wake_status">Poskus · Preverjanje gibanja</string>
-    <string name="manual_fallback">Samodejni preizkus ni na voljo. Ko parkiraš, začni vožnjo ročno.</string>
+    <string name="wake_status">Čakam na odsek</string>
+    <string name="drive_status">Samodejna vožnja · %1$s</string>
+    <string name="manual_fallback">Samodejni zagon ni uspel. Ko parkiraš, začni vožnjo ročno.</string>
     <string name="stop_drive">Končaj vožnjo</string>
 </resources>

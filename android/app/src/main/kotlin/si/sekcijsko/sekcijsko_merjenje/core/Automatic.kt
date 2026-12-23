@@ -26,7 +26,7 @@ import com.google.android.gms.tasks.CancellationTokenSource
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 
-/** Debug only. This experiment measures wake latency. It never asserts a road crossing. */
+/** Wakes Tempo ahead of a section. Dart decides what the wake becomes. */
 @SuppressLint("MissingPermission")
 internal object Automatic {
     const val supported = true
@@ -42,14 +42,33 @@ internal object Automatic {
     private var motionGranted = false
     private var status = "off"
 
-    // Intentionally empty until independently verified directional approaches exist.
-    private val approaches = emptyList<Geofence>()
+    private const val COOLDOWN_MS = 10 * 60 * 1000L
+
+    private fun approaches(context: Context) = Approaches.load(context).map {
+        Geofence.Builder().setRequestId(it.id)
+            .setCircularRegion(it.lat, it.lon, it.radius)
+            .setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER)
+            .setNotificationResponsiveness(0)
+            .setExpirationDuration(Geofence.NEVER_EXPIRE).build()
+    }
 
     private fun prefs(context: Context) = context.getSharedPreferences("tempo_wake", Context.MODE_PRIVATE)
     fun optedIn(context: Context) = prefs(context).getBoolean("optedIn", false)
     fun allowed(context: Context) = optedIn(context) && context.canWake()
     fun active(context: Context) = registered && allowed(context)
     fun registration() = status
+
+    /** The driver stopped a drive: do not start another one straight away. */
+    fun block(context: Context) = prefs(context).edit()
+        .putLong("blockedUntil", System.currentTimeMillis() + COOLDOWN_MS).apply()
+    fun blocked(context: Context) =
+        System.currentTimeMillis() < prefs(context).getLong("blockedUntil", 0)
+
+    /** Registers again, so the parking region moves to where the drive ended. */
+    fun rearm(context: Context) {
+        registered = false
+        refresh(context)
+    }
 
     private fun token(context: Context, action: String): PendingIntent {
         // Play services populates extras. Mutable intents are explicit and target a private receiver.
@@ -128,7 +147,7 @@ internal object Automatic {
     }
 
     private fun regionTask(context: Context, fix: Location?): Task<Void>? {
-        val regions = approaches + listOfNotNull(stationary(fix))
+        val regions = approaches(context) + listOfNotNull(stationary(fix))
         if (regions.isEmpty()) return null
         return LocationServices.getGeofencingClient(context).addGeofences(
             GeofencingRequest.Builder().setInitialTrigger(0).addGeofences(regions).build(),
@@ -221,7 +240,7 @@ internal object Automatic {
                 if (event.geofenceTransition == Geofence.GEOFENCE_TRANSITION_EXIT && STATIONARY in ids)
                     return "stationaryExit"
                 if (event.geofenceTransition == Geofence.GEOFENCE_TRANSITION_ENTER &&
-                    approaches.any { it.requestId in ids }) return "approach"
+                    ids.any { it != STATIONARY }) return "approach"
             }
         }
         return null

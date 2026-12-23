@@ -26,4 +26,23 @@ class SessionQueueTest {
         assertNotEquals(old, queue.sessionId)
         assertEquals(1L, queue.append(emptyMap())["sequence"])
     }
+
+    @Test fun promotionKeepsSessionAndSequence() {
+        val queue = SessionQueue()
+        queue.begin(true)
+        val id = queue.sessionId
+        queue.append(emptyMap())
+        assertTrue(queue.promote())
+        assertFalse(queue.validating)
+        assertTrue(queue.promoted)
+        assertEquals(id, queue.sessionId)
+        val next = queue.append(emptyMap())
+        assertEquals(2L, next["sequence"])
+        assertEquals("automatic", next["source"])
+        assertFalse(queue.promote())
+        queue.end()
+        assertFalse(queue.promoted)
+        queue.begin(false)
+        assertFalse(queue.promote())
+    }
 }

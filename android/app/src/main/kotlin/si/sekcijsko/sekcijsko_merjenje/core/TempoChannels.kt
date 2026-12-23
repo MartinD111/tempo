@@ -40,10 +40,14 @@ internal object TempoChannels {
                     }
                 }
                 "stopManualDrive" -> {
-                    TempoLocationService.stop(app)
+                    if (mode() != "automatic" && mode() != "validating") TempoLocationService.stop(app)
                     result.success(true)
                 }
-                "isManualDriveRunning" -> result.success(Capture.running && !Capture.queue.validating)
+                "isManualDriveRunning" -> result.success(mode() == "manual")
+                "promoteAutomatic" ->
+                    result.success(TempoLocationService.promote(call.arguments as? String ?: ""))
+                "endAutomatic" ->
+                    result.success(TempoLocationService.end(app, call.arguments as? String ?: ""))
                 "setAutomaticMonitoring" -> {
                     val enable = call.arguments == true
                     if (enable && (screen?.visible != true || Capture.active)) result.success(false)
@@ -78,6 +82,13 @@ internal object TempoChannels {
         }
     }
 
+    private fun mode() = when {
+        Capture.active && Capture.queue.validating -> "validating"
+        !Capture.running -> "idle"
+        Capture.queue.promoted -> "automatic"
+        else -> "manual"
+    }
+
     fun permission(app: Context) = when {
         !app.getSystemService(LocationManager::class.java).isLocationEnabled -> "serviceDisabled"
         app.has(ACCESS_FINE_LOCATION) -> "granted"
@@ -93,7 +104,8 @@ internal object TempoChannels {
         return mapOf(
             "permission" to permission(app),
             "running" to (Capture.running && !Capture.queue.validating),
-            "validating" to (Capture.running && Capture.queue.validating),
+            "validating" to (Capture.active && Capture.queue.validating),
+            "mode" to mode(),
             "automatic" to Automatic.active(app),
             "optedIn" to Automatic.optedIn(app),
             "registration" to Automatic.registration(),
