@@ -5,6 +5,7 @@ part 'demo_route.dart';
 part 'road_section.dart';
 part 'section_catalog.dart';
 part 'section_math.dart';
+part 'trip_speed_average.dart';
 
 /// Times are milliseconds. Speed is ground speed, heading clockwise from north.
 /// Use one clock domain for an entire drive and discard it on process restart.
@@ -36,6 +37,7 @@ final class PositionFix {
       _point._valid && accuracyMeters.isFinite && accuracyMeters > 0;
   bool get _hasPosition => _hasReportedPosition && accuracyMeters <= 12;
   static const _maxSpeedMps = 70;
+  static const _maxReceiptAgeMs = 3000;
   bool get _hasSpeed => speedMps >= 0 && speedMps <= _maxSpeedMps;
   bool get _hasHeading => headingDeg >= 0 && headingDeg < 360;
 }
@@ -150,7 +152,7 @@ final class SectionEngine {
     String? rejection;
     if (nowMs != null && age > 3000) {
       rejection = 'late';
-    } else if (receiptAge > 3000) {
+    } else if (receiptAge > PositionFix._maxReceiptAgeMs) {
       rejection = 'stale';
     } else if (!fix._hasPosition) {
       rejection = 'accuracy';

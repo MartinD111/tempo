@@ -180,6 +180,9 @@ class _DriveScreenState extends State<DriveScreen> {
 
 class _Drive extends StatelessWidget {
   const _Drive(this.s, this.semantic);
+  static const _testCurrentPlusThree = bool.fromEnvironment(
+    'TEMPO_TEST_SPEED_PLUS_3',
+  );
   final Session s;
   final SpeedStatus semantic;
   @override
@@ -233,6 +236,9 @@ class _Drive extends StatelessWidget {
               averageKmh: r.averageKmh,
               status: semantic,
               isActive: s.active,
+              showTripAverage: s.running,
+              tripAverageKmh: s.tripAverageKmh,
+              testCurrentPlusThree: s.running && _testCurrentPlusThree,
               limitKmh: r.limitKmh,
               lengthMeters: r.lengthMeters,
               remainingMeters: r.remainingMeters,
@@ -249,8 +255,8 @@ class _Drive extends StatelessWidget {
                         title: Text(t('Hitrost GPS', 'GPS speed')),
                         content: Text(
                           t(
-                            'Po predpisu UN ECE R39 avtomobilski števci serijsko kažejo nekoliko višjo hitrost od dejanske (pri 40 km/h običajno 2–3 km/h več). GPS meri dejansko hitrost glede na tla. Slab signal in predori vplivajo na prikaz — vedno upoštevaj prometne znake.',
-                            'Under UN ECE R39 rules, vehicle speedometers slightly over-read compared to true speed (typically 2–3 km/h higher at 40 km/h). GPS measures true ground speed. Weak signals and tunnels affect readings — always follow posted signs.',
+                            'Števec v vozilu lahko kaže več od dejanske hitrosti. GPS oceni hitrost glede na tla, na prikaz pa vplivajo sprejem signala, predori in glajenje prikaza. Upoštevaj prometne znake in razmere na cesti.',
+                            'The vehicle speedometer can read higher than your actual speed. GPS estimates ground speed, and reception, tunnels and display smoothing can affect the reading. Follow posted signs and road conditions.',
                           ),
                         ),
                         actions: [
@@ -271,8 +277,8 @@ class _Drive extends StatelessWidget {
                           Flexible(
                             child: Text(
                               t(
-                                'Števec ~130 · Zakaj GPS kaže manj?',
-                                'Why does GPS show a lower speed?',
+                                'Zakaj se hitrosti razlikujeta?',
+                                'Why do the speed readings differ?',
                               ),
                               style: TextStyle(
                                 fontSize: 12.5,

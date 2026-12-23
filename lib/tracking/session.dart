@@ -32,9 +32,11 @@ class Session extends ChangeNotifier {
   final DriveHistoryStore history;
   List<RoadSection> catalog = const [];
   final SpeedSmoother _smoother = SpeedSmoother();
+  final TripSpeedAverage _tripSpeed = TripSpeedAverage();
   double? get displayCurrentKmh => reading.currentKmh == null
       ? null
       : _smoother.current ?? reading.currentKmh;
+  double? get tripAverageKmh => _tripSpeed.kmh;
   int _recordSeq = 0;
   Access access = Access({});
   Issue? issue;
@@ -160,6 +162,7 @@ class Session extends ChangeNotifier {
           issue = Issue.unavailable;
           _engine = SectionEngine(catalog);
           _smoother.reset();
+          _tripSpeed.breakContinuity();
           reading = const SectionReading(SectionPhase.degraded);
           _changed();
         }
@@ -231,6 +234,7 @@ class Session extends ChangeNotifier {
     demo = false;
     ended = false;
     _smoother.reset();
+    _tripSpeed.reset();
     _engine = SectionEngine(catalog);
     reading = const SectionReading(SectionPhase.idle);
   }
@@ -391,6 +395,7 @@ class Session extends ChangeNotifier {
       _record('event gap');
       _engine = SectionEngine(catalog);
       _smoother.reset();
+      _tripSpeed.breakContinuity();
     }
     _last = e.sequence;
     final fix = e.fix;
@@ -412,6 +417,7 @@ class Session extends ChangeNotifier {
     );
     final fresh = age >= 0 && age <= 3000;
     if (fresh) _watch();
+    if (running) _tripSpeed.add(fix, nowMs: now);
     _process(fix, canNotify: !replayed, nowMs: now);
     if (internal && !replayed && fresh) _backgroundProbe(age);
   }

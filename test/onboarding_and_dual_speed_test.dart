@@ -66,8 +66,7 @@ void main() {
         addTearDown(port.controller.close);
         addTearDown(session.dispose);
         await t.runAsync(session.init);
-        final replay = ManualSectionReplay();
-        session.catalog = [replay.section];
+        session.catalog = [ManualSectionReplay().section];
 
         await t.pumpWidget(
           MaterialApp(
@@ -83,8 +82,15 @@ void main() {
         );
         await t.pumpAndSettle();
         final ring = find.byType(SpeedometerRing);
-        final current = sl ? 'TRENUTNA' : 'CURRENT';
+        const testOffset = bool.fromEnvironment('TEMPO_TEST_SPEED_PLUS_3');
+        final standardCurrent = sl ? 'TRENUTNA' : 'CURRENT';
+        final current = testOffset
+            ? '$standardCurrent · TEST +3'
+            : standardCurrent;
+        const movingSpeed = testOffset ? 75 : 72;
         final average = sl ? 'POVPREČNA' : 'AVERAGE';
+        final tripAverage = sl ? 'POVPREČJE VOŽNJE' : 'TRIP AVERAGE';
+        final sectionAverage = sl ? 'POVPREČJE ODSEKA' : 'SECTION AVERAGE';
 
         void expectRing(String label, String value, {required bool compact}) {
           for (final text in [label, value]) {
@@ -93,7 +99,9 @@ void main() {
               findsOneWidget,
             );
           }
-          final compactLabel = find.text(current);
+          final compactLabel = find.text(
+            session.running ? current : standardCurrent,
+          );
           expect(compactLabel, findsOneWidget);
           expect(
             find.descendant(of: ring, matching: compactLabel),
@@ -107,46 +115,95 @@ void main() {
         }
 
         expectRing(average, '0', compact: true);
+        expect(find.text(tripAverage), findsNothing);
         await t.tap(find.text(sl ? 'Začni vožnjo' : 'Start drive'));
         await t.pumpAndSettle();
         expect(port.starts, 1);
         expect(port.requests, isEmpty);
         expectRing(current, '—', compact: false);
+        expect(find.text(tripAverage), findsOneWidget);
+        final replay = ManualSectionReplay();
         await emit(replay.fix(1, -10, 0, north: 40));
-        expectRing(current, '72', compact: false);
-        expect(t.widget<SpeedometerRing>(ring).ringFraction, 72 / 160);
+        expectRing(current, '$movingSpeed', compact: false);
+        expect(session.tripAverageKmh, isNull);
+        expect(t.widget<SpeedometerRing>(ring).ringFraction, movingSpeed / 160);
         expect(t.widget<SpeedometerRing>(ring).status, SpeedStatus.idle);
         await emit(replay.fix(2, -10, 100, north: 40, speed: 0));
         expectRing(current, '0', compact: false);
+        expect(find.text('36'), findsOneWidget);
         await emit(replay.fix(3, -10, 200, north: 40, speed: -1));
         expectRing(current, '—', compact: false);
 
         await emit(replay.fix(4, -10, 300));
         await emit(replay.fix(5, 10, 700));
-        expectRing(current, '72', compact: false);
+        expectRing(current, '$movingSpeed', compact: false);
         await emit(replay.fix(6, 40, 1800));
-        expectRing(average, '111', compact: true);
+        expectRing(sectionAverage, '111', compact: true);
+        expect(find.text(tripAverage), findsNothing);
         final banner = find.textContaining(
           sl ? 'Za varno povprečje vozi' : 'to stay within limit',
         );
         expect(banner, findsOneWidget);
 
         await emit(replay.fix(7, 105, 2800));
-        expectRing(average, '162', compact: true);
+        expectRing(sectionAverage, '162', compact: true);
         expect(
           find.text(sl ? 'Konec odseka' : 'Section complete'),
           findsOneWidget,
         );
         await emit(replay.fix(8, 120, 2850));
-        expectRing(current, '72', compact: false);
+        expectRing(current, '$movingSpeed', compact: false);
+        expect(find.text(tripAverage), findsOneWidget);
         expect(banner, findsNothing);
 
         await t.tap(find.text(sl ? 'Končaj vožnjo' : 'Stop drive'));
         await t.pumpAndSettle();
         expectRing(average, '0', compact: true);
+        expect(session.tripAverageKmh, isNull);
       },
     );
   }
+
+  testWidgets('test offset changes only the moving current speed display', (
+    tester,
+  ) async {
+    Future<void> render(double? current, {double? sectionAverage}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(isDark: true),
+          home: Scaffold(
+            body: DualSpeedDisplay(
+              currentKmh: current,
+              averageKmh: sectionAverage,
+              status: SpeedStatus.idle,
+              isActive: true,
+              showTripAverage: true,
+              tripAverageKmh: 60,
+              testCurrentPlusThree: true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await render(72);
+    final ring = find.byType(SpeedometerRing);
+    expect(tester.widget<SpeedometerRing>(ring).displaySpeedKmh, 75);
+    expect(find.text('CURRENT · TEST +3'), findsOneWidget);
+    expect(find.text('TRIP AVERAGE'), findsOneWidget);
+    expect(find.text('60'), findsOneWidget);
+
+    await render(72, sectionAverage: 99);
+    expect(tester.widget<SpeedometerRing>(ring).displaySpeedKmh, 99);
+    expect(tester.widget<SpeedometerRing>(ring).ringFraction, 99 / 160);
+    expect(find.text('75'), findsOneWidget);
+
+    await render(0);
+    expect(tester.widget<SpeedometerRing>(ring).displaySpeedKmh, 0);
+    await render(null);
+    expect(tester.widget<SpeedometerRing>(ring).displaySpeedKmh, isNull);
+  });
 
   testWidgets('DualSpeedDisplay hides pacing when within limit and shows recovery speed when over limit', (t) async {
     t.platformDispatcher.accessibilityFeaturesTestValue =

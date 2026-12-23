@@ -7,7 +7,7 @@ import '../../../core/utils/slovenian_formatters.dart';
 import '../../strings.dart';
 import 'speedometer_ring.dart';
 
-/// Shows section average when available and current GPS speed otherwise.
+/// Shows current speed alongside the relevant section or trip average.
 class DualSpeedDisplay extends StatelessWidget {
   const DualSpeedDisplay({
     super.key,
@@ -15,6 +15,9 @@ class DualSpeedDisplay extends StatelessWidget {
     required this.averageKmh,
     required this.status,
     required this.isActive,
+    this.showTripAverage = false,
+    this.tripAverageKmh,
+    this.testCurrentPlusThree = false,
     this.limitKmh,
     this.lengthMeters,
     this.remainingMeters,
@@ -25,6 +28,9 @@ class DualSpeedDisplay extends StatelessWidget {
   final double? averageKmh;
   final SpeedStatus status;
   final bool isActive;
+  final bool showTripAverage;
+  final double? tripAverageKmh;
+  final bool testCurrentPlusThree;
   final double? limitKmh;
   final double? lengthMeters;
   final double? remainingMeters;
@@ -39,9 +45,18 @@ class DualSpeedDisplay extends StatelessWidget {
 
     final hasAverage = isActive && averageKmh != null;
     final showsCurrent = isActive && !hasAverage;
-    final ringFrac = (hasAverage && limitKmh != null && limitKmh! > 0)
-        ? (averageKmh! / (limitKmh! * 1.3))
-        : (isActive ? ((currentKmh ?? 0) / 160) : 0.0);
+    final rawCurrent = currentKmh;
+    final displayedCurrent =
+        testCurrentPlusThree && rawCurrent != null && rawCurrent > 0
+        ? rawCurrent + 3
+        : rawCurrent;
+    final currentLabel = testCurrentPlusThree
+        ? t('TRENUTNA · TEST +3', 'CURRENT · TEST +3')
+        : t('TRENUTNA', 'CURRENT');
+    final limit = limitKmh;
+    final ringFrac = hasAverage
+        ? averageKmh! / (limit != null && limit > 0 ? limit * 1.3 : 160)
+        : (isActive ? ((displayedCurrent ?? 0) / 160) : 0.0);
 
     final PacingGuidance? pacing =
         (isActive &&
@@ -60,9 +75,13 @@ class DualSpeedDisplay extends StatelessWidget {
         : null;
 
     final showOverLimitBanner = pacing != null && pacing.isOverLimit;
-    final currentText = isActive
-        ? (currentKmh?.round().toString() ?? '—')
+    final compactKmh = showsCurrent ? tripAverageKmh : displayedCurrent;
+    final compactText = isActive
+        ? (compactKmh?.round().toString() ?? '—')
         : '0';
+    final compactLabel = showsCurrent
+        ? t('POVPREČJE VOŽNJE', 'TRIP AVERAGE')
+        : currentLabel;
 
     final pacingBanner = showOverLimitBanner
         ? Padding(
@@ -152,17 +171,19 @@ class DualSpeedDisplay extends StatelessWidget {
           child: SpeedometerRing(
             ringFraction: ringFrac,
             displaySpeedKmh: showsCurrent
-                ? currentKmh
+                ? displayedCurrent
                 : (isActive ? averageKmh : 0),
             isActive: hasAverage,
             status: hasAverage ? status : SpeedStatus.idle,
             manualDriveActive: isActive,
             label: showsCurrent
-                ? t('TRENUTNA', 'CURRENT')
+                ? currentLabel
+                : hasAverage
+                ? t('POVPREČJE ODSEKA', 'SECTION AVERAGE')
                 : t('POVPREČNA', 'AVERAGE'),
           ),
         ),
-        if (!showsCurrent) ...<Widget>[
+        if (!showsCurrent || showTripAverage) ...<Widget>[
           const SizedBox(height: 8),
           Center(
             child: FittedBox(
@@ -172,13 +193,10 @@ class DualSpeedDisplay extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.baseline,
                 textBaseline: TextBaseline.alphabetic,
                 children: <Widget>[
-                  Text(
-                    t('TRENUTNA', 'CURRENT'),
-                    style: AppTypography.heroLabel(glass.sub),
-                  ),
+                  Text(compactLabel, style: AppTypography.heroLabel(glass.sub)),
                   const SizedBox(width: 10),
                   Text(
-                    currentText,
+                    compactText,
                     style: AppTypography.metricValue(
                       isActive ? glass.text : glass.sub,
                     ).copyWith(fontSize: isActive ? 36 : null),
