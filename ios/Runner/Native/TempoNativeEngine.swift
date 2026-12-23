@@ -7,8 +7,6 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
   @MainActor FlutterStreamHandler
 {
   static let shared = TempoNativeEngine()
-  // A wake comes minutes before the portal; Dart normally decides sooner.
-  private static let maxWake: TimeInterval = 20 * 60
   private static let maxAutomatic: TimeInterval = 90 * 60
   private static let maxManual: TimeInterval = 6 * 3600
   private static let listenerWait: TimeInterval = 30
@@ -51,10 +49,11 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
   private var canPrompt: Bool {
     visible && mode == .idle && pendingPermission == nil && pendingBackground == nil
   }
-  // `optedIn` is what the driver chose; `automatic` is whether monitors run.
+  // `optedIn` is what the driver chose; `armed` is whether monitors are set up.
   private var supported = false
   private var optedIn = false
-  private var automatic = false
+  /// The wake registrations are set up in this process.
+  private var armed = false
   private let waker = TempoWake()
   private let setting = "tempo.automatic"
   private let blockedSetting = "tempo.blockedUntil"
@@ -69,7 +68,6 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
       CLLocationManager.significantLocationChangeMonitoringAvailable()
       && CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self)
     waker.onWake = { [weak self] reason in self?.validate(reason) }
-    waker.onFailure = { [weak self] in self?.disarm() }
     NotificationCenter.default.addObserver(
       self, selector: #selector(restore),
       name: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil)
@@ -83,7 +81,7 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
     // No protected-data check: it is false while the phone is locked, which is
     // when most wakes happen. Before the first unlock this simply reads false.
     optedIn = UserDefaults.standard.bool(forKey: setting)
-    reconcile()
+    reconcile(retry: true)
   }
 
   func attach(binaryMessenger: FlutterBinaryMessenger) {
@@ -128,8 +126,8 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
       }
       optedIn = true
       UserDefaults.standard.set(true, forKey: setting)
-      arm()
-      result(automatic)
+      arm(retry: true)
+      result(armed)
     case "promoteAutomatic":
       // The title is for Android's notification; iOS shows the location indicator.
       result(promote())
@@ -182,7 +180,7 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
         state["mode"] = self.mode.rawValue
         state["running"] = self.mode == .manual || self.mode == .automatic
         state["validating"] = self.mode == .validating
-        state["automatic"] = self.automatic
+        state["automatic"] = self.armed && self.eligible
         state["optedIn"] = self.optedIn
         state["supported"] = self.supported
         state["motion"] = false
@@ -276,7 +274,7 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
   // A system sheet can report its choice before the Flutter scene is active.
   // Keep the user action eligible to continue only within its original deadline.
   @objc private func finishVisibleRequests() {
-    reconcile()
+    reconcile(retry: true)
     if let request = pendingPermission {
       if ContinuousClock.now >= request.deadline {
         finishPermission(request.id, reply: "timeout")
@@ -288,9 +286,12 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
     if location.authorizationStatus != .authorizedWhenInUse { finishUpgrade() }
   }
 
-  private func reconcile() {
-    if optedIn {
-      if eligible { arm() } else if automatic { disarm() }
+  /// `retry` marks a change by the system or the driver, not just another fix.
+  private func reconcile(retry: Bool = false) {
+    switch TempoArming.plan(optedIn: optedIn, eligible: eligible) {
+    case .register: arm(retry: retry)
+    case .pause: if mode == .validating { stop() }
+    case .remove: if armed { disarm() }
     }
     if permission != "granted" { stop() }
   }
@@ -300,16 +301,20 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
       && UIApplication.shared.backgroundRefreshStatus == .available
   }
 
-  private func arm() {
-    guard !automatic else { return }
+  private func arm(retry: Bool) {
+    if !armed {
+      armed = true
+      location.startMonitoringSignificantLocationChanges()
+    } else if !retry {
+      return
+    }
+    // Does nothing unless the region monitor stopped with a problem.
     waker.enable()
-    automatic = true
-    location.startMonitoringSignificantLocationChanges()
   }
 
-  /// Stops the monitors. The driver's choice stays.
+  /// Removes every registration. Only for opting out.
   private func disarm() {
-    automatic = false
+    armed = false
     location.stopMonitoringSignificantLocationChanges()
     waker.disable()
     if mode == .validating { stop() }
@@ -317,7 +322,7 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
 
   private func validate(_ reason: String) {
     let blockedUntil = UserDefaults.standard.double(forKey: blockedSetting)
-    guard automatic, mode == .idle, eligible, Date().timeIntervalSince1970 >= blockedUntil
+    guard armed, mode == .idle, eligible, Date().timeIntervalSince1970 >= blockedUntil
     else { return }
     // Location first: it keeps the process alive while the engine starts.
     begin(.validating, reason: reason)
@@ -366,7 +371,7 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
     location.showsBackgroundLocationIndicator = true
     location.allowsBackgroundLocationUpdates = true
     location.startUpdatingLocation()
-    expire(after: requested == .manual ? Self.maxManual : Self.maxWake)
+    expire(after: requested == .manual ? Self.maxManual : TempoCapture.maxWake)
     guard requested == .validating else { return }
     // Without Dart there is nobody to decide what the wake becomes.
     let check = DispatchWorkItem { [weak self] in
@@ -413,7 +418,7 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
           wakeToFixMs = Int((ProcessInfo.processInfo.systemUptime - startedUptime) * 1000)
           hadListener = sink != nil
         }
-        if automatic, (0...1).contains(fix.speed) {
+        if armed, (0...1).contains(fix.speed) {
           if let since = stationarySince {
             if fix.timestamp.timeIntervalSince(since) >= 10 { waker.anchor(fix.coordinate) }
           } else {
@@ -432,10 +437,7 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
 
   func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
     failure = "coreLocation.\((error as NSError).code)"
-    if (error as? CLError)?.code == .denied {
-      disarm()
-      stop()
-    }
+    if (error as? CLError)?.code == .denied { stop() }
   }
 
   func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink)

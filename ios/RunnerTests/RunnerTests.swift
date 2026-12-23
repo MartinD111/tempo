@@ -37,6 +37,17 @@ final class RunnerTests: XCTestCase {
     XCTAssertEqual(fix["speedMps"] as? Double, 12)
   }
 
+  func testWaitingWakeOutlastsAJamBeforeThePortal() {
+    XCTAssertGreaterThanOrEqual(TempoCapture.maxWake, 45 * 60)
+  }
+
+  func testTemporaryLossPausesAndOnlyOptOutRemoves() {
+    XCTAssertEqual(TempoArming.plan(optedIn: true, eligible: true), .register)
+    XCTAssertEqual(TempoArming.plan(optedIn: true, eligible: false), .pause)
+    XCTAssertEqual(TempoArming.plan(optedIn: false, eligible: true), .remove)
+    XCTAssertEqual(TempoArming.plan(optedIn: false, eligible: false), .remove)
+  }
+
   func testApproximateOrRestrictedCannotStartDrive() {
     XCTAssertEqual(TempoCapture.permission(.authorizedAlways, .reducedAccuracy), "approximate")
     XCTAssertEqual(TempoCapture.permission(.authorizedAlways, .fullAccuracy), "granted")

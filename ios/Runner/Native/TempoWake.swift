@@ -17,7 +17,6 @@ final class TempoWake {
   private(set) var failure: String?
   private(set) var enabled = false
   var onWake: ((String) -> Void)?
-  var onFailure: (() -> Void)?
 
   private func sharedMonitor() async -> CLMonitor {
     // One monitor per name is allowed in a process.
@@ -96,9 +95,11 @@ final class TempoWake {
     return true
   }
 
+  /// The listener is over, but the conditions stay: the system needs them to
+  /// wake the app, and `enable()` listens again.
   private func failed(_ reason: String) {
     failure = reason
-    onFailure?()
+    stopListening()
   }
 
   func anchor(_ point: CLLocationCoordinate2D) {
@@ -114,22 +115,26 @@ final class TempoWake {
       guard revision == token else { return }
       adding = false
       registered = present
-      if !present { failed("registrationFailed") }
+      if !present { failure = "registrationFailed" }
     }
   }
 
-  func disable() {
+  private func stopListening() {
     revision += 1
-    let token = revision
     enabled = false
     adding = false
-    registered = false
-    regions = 0
     listener?.cancel()
     listener = nil
     if #available(iOS 18.0, *) { (session as? CLServiceSession)?.invalidate() }
     session = nil
-    // Also remove persisted conditions after a permission downgrade while dead.
+  }
+
+  func disable() {
+    stopListening()
+    let token = revision
+    registered = false
+    regions = 0
+    // Also removes conditions persisted by an earlier run of the app.
     Task {
       let monitor = await sharedMonitor()
       for id in await monitor.identifiers {
