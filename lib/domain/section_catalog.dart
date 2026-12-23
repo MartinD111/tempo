@@ -47,7 +47,7 @@ abstract final class SectionCatalog {
         entry: Gate(_point(a), _point(b)),
         exit: Gate(_point(c), _point(d)),
         polyline: points.map(_point).toList(growable: false),
-        approach: _approach(id, (raw as Map<Object?, Object?>)['approach']),
+        approach: _approach(id, raw['approach']),
       );
     }
     throw const FormatException('Invalid section catalog entry');
