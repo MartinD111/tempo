@@ -11,13 +11,39 @@ No physical results are claimed. Use a passenger to collect observations. Simula
 | Xiaomi | Android 13 through 17, aggressive power saving | Android host / pending |
 | No Play services | Android 10+ | Confirm unsupported state and demo |
 
-For each row compare debug with a locally signed manual release. Run automatic cases on the internal build only. Record actual sample cadence. Never infer alert delivery from permissions, an enabled switch, service status or later replay.
+For each row compare debug with a locally signed release. Automatic start is in every build and off by default. Record actual sample cadence. Never infer alert delivery from permissions, an enabled switch, service status or later replay.
 
 1. Clean install. Try Demo before any prompt. Deny precise location, grant once, downgrade accuracy, revoke during a drive, return from Settings, then opt out. Confirm no loops, no history and no orphan service. Deny alerts separately.
 2. While parked start a manual drive. Lock, switch to Maps, play Spotify, initiate a call, connect Bluetooth, test Focus and disabled channels. Test speech separately. Use the README background probe to time a labeled local notification. Stop from the app and Android notification separately.
 3. Exercise motion, significant changes, 200 m exit and eligible approach regions separately. Check after 24 and 72 hours idle without opening the app first. Compare a warm engine, OS termination, user termination, Android Force Stop, reboot, iOS first unlock, airplane mode and low power. Confirm that reboot does not start a drive.
 4. Replay `assets/demo/drive.gpx` through the Dart tests. Use the same waypoints in Xcode and on the Android test host. The live catalog stays empty, so OS simulation verifies capture only. Check wrong direction, parallel roads, missed entry, early exit, consecutive sections, congestion and tunnels against an independent timestamp reference.
 5. Log mode, hardware, OS, build, idle duration, trigger time, first usable fix latency, signed entry error, missed events, false wakes, notification delay, speech outcome and battery percentage per hour versus a control run. No coordinates or identifiers. A missing entry or exit must never give a final average.
+
+## Automatic start: not yet verified on any phone
+
+A passenger operates the phone. Never speed for a test. Record no coordinates.
+
+**First, parked (Android and iPhone)**
+
+- Cold start, background and return, saved history. A manual drive with the screen locked. On Android also rotation, back and reopen, permission prompts.
+- Turn on Settings → Automatic start. The disclosure comes before any system prompt. Declining leaves manual drives working.
+- Remove Always or Precise location (and on iOS Background App Refresh). Settings says why it is paused; restoring it re-arms without opting in again.
+- After a reboot and first unlock the triggers come back without opening the app (Android), or on the next wake (iOS).
+- On the iPhone run the `RunnerTests` target.
+
+**Then on the road, per section and platform**
+
+Three passes each, app closed for over an hour and phone locked.
+
+| Section | Platform | Pass | Wake reason | First usable fix before portal (s / m) | Alert heard | Average shown | Ended by itself |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A1 Podmilj – Ločica | | | | | | | |
+| A1 Logatec – Vrhnika | | | | | | | |
+| A2 Brod – Vodice | | | | | | | |
+
+Also: the opposite direction, joining at the last on-ramp, a trip with no section, after reboot, Low Power Mode, and one full day of battery use. Watch city driving near Ljubljana: each significant movement within 16 km of an entrance can start a short GPS check.
+
+Accept when the drive starts before the portal in at least 11 of 12 passes per platform and never in the opposite direction. On late wakes change only the region radii in `assets/data/catalog.json`, then repeat. Until then the app and store text must not promise reliability.
 
 ## Isolated iOS simulator probe
 

@@ -228,6 +228,8 @@ void main() {
     port.values['permission'] = 'granted';
     await openSettings(t);
     expect(find.text('DEBUG EXPERIMENT'), findsNothing);
+    // Until field validation the screen must not promise it works.
+    expect(find.textContaining('not yet verified'), findsOneWidget);
     await tapAutomaticStart(t);
     expect(find.textContaining(disclosure), findsOneWidget);
     expect(port.requests, isEmpty);

@@ -222,8 +222,8 @@ class Settings extends StatelessWidget {
         ),
         _GroupFooter(
           t(
-            'Brez povezave se lahko zakasni, po prisilnem zaprtju aplikacije pa morda ne deluje. Način osredotočenosti lahko utiša obvestila.',
-            'It can be late offline and may not work after a force quit. Focus can silence alerts.',
+            'Brez povezave se lahko zakasni, po prisilnem zaprtju aplikacije pa morda ne deluje. Zanesljivost na cesti še ni preverjena. Način osredotočenosti lahko utiša obvestila.',
+            'It can be late offline and may not work after a force quit. Reliability on the road is not yet verified. Focus can silence alerts.',
           ),
         ),
         const SizedBox(height: 20),
