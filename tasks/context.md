@@ -1,4 +1,13 @@
 # Tempo • MPC v5
+2026-12-23. Branch feature/auto-start-sections, not merged or pushed. Plan docs/superpowers/plans/2026-12-23-auto-start-sections.md.
+
+Automatic start is implemented on both platforms, off by default, in every build. Catalog approach regions wake native capture, one shared Flutter engine runs without a screen, and Dart decides whether the wake becomes a drive. Podmilj – Ločica is enabled. Grosuplje – Višnja Gora toward Novo mesto stays off until both portals have evidence.
+
+Verified on the Mac: 136 Flutter tests, analysis clean, 6 Kotlin tests, 8 Swift tests on macOS, iOS test target compiled, release APK and unsigned iOS release build. Nothing has run on a phone.
+
+Next: the parked device checks and road passes in docs/device-tests.md, then the A2 portals.
+
+## Earlier, 2026-12-21
 2026-12-21. Worktree /Volumes/TempoDev/Tempo on external APFS, branch main. Upstream main a271e4f cloned via SSH and pulled before edits. Merged feature/internal-drive by fast-forward after the owner requested publication to GitHub and delivery to the paired iPhone. Flutter 3.44.9 / Dart 3.12.2, Xcode 26.6. Use the external build environment in README. Do not install an Android emulator on this Mac.
 
 The internal slice is implemented. Setup offers GPS diagnostics and offline Demo drive. Live section results remain disabled. The previous shell and history modules were preserved outside the active app in reference/phase1. Legacy car integrations are inactive. No prior data was migrated.
