@@ -8,6 +8,7 @@ import 'core/theme/app_theme.dart';
 import 'domain/section_engine.dart';
 import 'features/drive/drive_screen.dart';
 import 'features/onboarding/onboarding_screen.dart';
+import 'tracking/car_port.dart';
 import 'tracking/session.dart';
 import 'tracking/tracking_port.dart';
 
@@ -26,6 +27,7 @@ class TempoApp extends StatefulWidget {
 
 class _TempoAppState extends State<TempoApp> with WidgetsBindingObserver {
   late final Session session = Session(widget.port, offsetKmh: speedOffsetKmh);
+  late final CarPort _car;
   bool dark = true;
   bool _prefsLoaded = false;
   bool _onboardingDone = false;
@@ -38,6 +40,7 @@ class _TempoAppState extends State<TempoApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _car = CarPort.session(session);
     unawaited(_init());
   }
 
@@ -112,6 +115,7 @@ class _TempoAppState extends State<TempoApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _car.dispose();
     session.dispose();
     super.dispose();
   }
