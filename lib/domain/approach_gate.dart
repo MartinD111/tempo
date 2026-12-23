@@ -23,17 +23,25 @@ final class ApproachGate {
   static const _parkedSpreadMeters = 200.0;
   static const _trendMs = 120000;
   static const _trendMeters = 300.0;
+  static const _blindMs = 180000;
 
   final List<ApproachTarget> _targets;
   // Distances to every target, reaching just past the trend window.
   final _history = <({int time, List<double> distances})>[];
   // Since when, and from where, the car has not reached driving speed.
   ({int since, GeoPoint at})? _slow;
+  // Since when no fix has been good enough to judge anything by.
+  int? _blindSince;
 
   ApproachResult add(PositionFix fix) {
     if (!fix._hasReportedPosition || fix.accuracyMeters > _maxAccuracyMeters) {
-      return _keep('inaccurate');
+      // Indoors or in a garage no fix ever qualifies, so this needs its own end.
+      final since = _blindSince ??= fix._time;
+      return fix._time - since >= _blindMs
+          ? _abandon('noFix')
+          : _keep('inaccurate');
     }
+    _blindSince = null;
     final now = fix._time;
     final distances = [
       for (final target in _targets) _meters(fix._point, target.entry),

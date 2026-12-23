@@ -44,7 +44,8 @@ class Session extends ChangeNotifier {
   Issue? issue;
   bool busy = false, demo = false, ended = false, alerts = false, sl = true;
   bool get running => access.running;
-  bool get active => demo || running || access.validating;
+  // A wake still waiting for its section is background work, not a drive.
+  bool get active => demo || running;
   bool get automaticDrive => access.mode == 'automatic';
   bool _closed = false;
   bool _refreshPending = false;
@@ -311,6 +312,8 @@ class Session extends ChangeNotifier {
 
   Future<void> manual() => _run(() async {
     if (active || !await _precise()) return;
+    // The driver's own drive replaces a waiting wake, without the cooldown.
+    if (access.validating) await port.endAutomatic('manual');
     if (!await port.startManualDrive()) {
       issue = Issue.unavailable;
       return;
@@ -361,7 +364,7 @@ class Session extends ChangeNotifier {
       await port.stopManualDrive();
     }
     await _sync();
-    if (active) issue = Issue.unavailable;
+    if (active || access.validating) issue = Issue.unavailable;
   });
   Future<void> openSettings() => _run(() async {
     await port.request('openAppSettings');
@@ -508,14 +511,22 @@ class Session extends ChangeNotifier {
     final gate = _gate;
     if (gate != null) {
       final result = gate.add(fix);
-      if (result.decision == ApproachDecision.keep) return;
+      // A jam can carry the car through the portal below driving speed. A
+      // section already being measured outranks what the gate still thinks.
+      final measured = switch (reading.phase) {
+        SectionPhase.measuring || SectionPhase.warning => reading.sectionId,
+        _ => null,
+      };
+      if (measured == null && result.decision == ApproachDecision.keep) return;
       _gate = null;
       _decided = true;
-      if (result.decision == ApproachDecision.abandon) {
+      if (measured == null && result.decision == ApproachDecision.abandon) {
         unawaited(_endDrive(result.reason));
         return;
       }
-      final section = catalog.firstWhere((s) => s.id == result.sectionId);
+      final section = catalog.firstWhere(
+        (s) => s.id == (measured ?? result.sectionId),
+      );
       _autoEnd = AutoDriveEnd(section: section);
       unawaited(_promote(section, canNotify: canNotify));
     }

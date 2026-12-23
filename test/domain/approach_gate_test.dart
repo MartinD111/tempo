@@ -237,4 +237,29 @@ void main() {
       expect(end.add(at(900, -2000), SectionPhase.idle), 'timeout');
     });
   });
+
+  test('gives up after three minutes without a usable fix', () {
+    final gate = ApproachGate([target]);
+    for (var second = 0; second < 180; second++) {
+      final result = gate.add(at(second, -3000, speed: 0, accuracy: 65));
+      expect(result.decision, ApproachDecision.keep, reason: '$second s');
+    }
+    final result = gate.add(at(180, -3000, speed: 0, accuracy: 65));
+    expect(result.decision, ApproachDecision.abandon);
+    expect(result.reason, 'noFix');
+  });
+
+  test('one usable fix restarts the wait for a signal', () {
+    final gate = ApproachGate([target]);
+    gate.add(at(0, -3000, accuracy: 65));
+    gate.add(at(170, -2900));
+    expect(
+      gate.add(at(200, -2800, accuracy: 65)).decision,
+      ApproachDecision.keep,
+    );
+    expect(
+      gate.add(at(381, -2700, accuracy: 65)).decision,
+      ApproachDecision.abandon,
+    );
+  });
 }

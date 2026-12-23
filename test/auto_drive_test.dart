@@ -144,12 +144,15 @@ void main() {
   Future<void> drive(
     Iterable<Step> steps, {
     String session = 'local',
+    double speed = 35,
     bool Function()? until,
   }) async {
     for (final step in steps) {
       if (until?.call() ?? false) return;
       now += 1000;
-      port.controller.add(event(++sequence, step, now, session: session));
+      port.controller.add(
+        event(++sequence, step, now, session: session, speed: speed),
+      );
       await Future<void>.delayed(Duration.zero);
     }
   }
@@ -171,6 +174,14 @@ void main() {
     expect(s.issue, isNull);
   });
 
+  test('a jam through the portal is still measured and recorded', () async {
+    await wake();
+    await drive(road('a1-podmilj-locica-mb', before: 1500, speed: 5), speed: 5);
+    expect(port.promoted, ['Podmilj – Ločica (Trojane)']);
+    expect(s.history.records, hasLength(1));
+    expect(port.ended, ['completed']);
+  });
+
   test('stop during an automatic drive keeps opt-in', () async {
     await wake();
     await drive(
@@ -190,6 +201,16 @@ void main() {
     await s.stop();
     expect(port.ended, ['user']);
     expect(port.values['automatic'], isTrue);
+  });
+
+  test('a waiting wake gives way to a manual drive', () async {
+    await wake();
+    await s.manual();
+    expect(port.ended, ['manual']);
+    expect(port.starts, 1);
+    expect(s.running, isTrue);
+    expect(s.automaticDrive, isFalse);
+    expect(s.issue, isNull);
   });
 
   test('losing Always keeps opt-in and shows the background issue', () async {
@@ -283,6 +304,28 @@ void main() {
     await pumpApp(t, waking);
     expect(waking.promoted, ['Logatec – Vrhnika']);
     expect(waking.alerts, ['autoStart']);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a waiting wake leaves the app usable', (t) async {
+    SharedPreferences.setMockInitialValues({'pref_onboarding_done': true});
+    final waiting = FakeTrackingPort();
+    addTearDown(waiting.controller.close);
+    waiting.values['permission'] = 'granted';
+    waiting.wake();
+    await pumpApp(t, waiting);
+    expect(find.text('Start drive'), findsOneWidget);
+    expect(find.text('Stop checking'), findsOneWidget);
+    await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle();
+    expect(find.text('Automatic start'), findsWidgets);
+    expect(find.text('Stop checking'), findsNothing);
+    await t.tap(find.byTooltip('Drive'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Stop checking'));
+    await t.pumpAndSettle();
+    expect(waiting.ended, ['user']);
+    expect(find.text('Stop checking'), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
 

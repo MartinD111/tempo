@@ -104,7 +104,7 @@ class _DriveScreenState extends State<DriveScreen> {
                               ? () => diagnostics(context, s)
                               : null,
                         ),
-                      if (s.active)
+                      if (s.active || (s.access.validating && index == 0))
                         Padding(
                           padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
                           child: _StopButton(s),
@@ -195,9 +195,7 @@ class _Drive extends StatelessWidget {
     final activeSections = s.catalog.where((s) => s.measurementEnabled).length;
     final status = switch (r.phase) {
       SectionPhase.idle =>
-        s.access.validating
-            ? t('Preverjanje gibanja', 'Checking movement')
-            : r.currentKmh == null
+        r.currentKmh == null
             ? t('Iskanje signala GPS', 'Acquiring GPS')
             : t('Preizkus GPS', 'GPS check'),
       SectionPhase.approaching => t(
@@ -458,6 +456,8 @@ class _StopButton extends StatelessWidget {
     final t = context.words;
     final label = s.demo
         ? t('Končaj predstavitev', 'End demo')
+        : s.access.validating
+        ? t('Prekini preverjanje', 'Stop checking')
         : t('Končaj vožnjo', 'Stop drive');
 
     return SizedBox(
