@@ -28,6 +28,9 @@ struct TempoCapture {
   private var sequence = 0
   private var queue: [Event] = []
 
+  /// A drive is going on. A wake still waiting for its section is not one.
+  var driving: Bool { mode == .manual || mode == .automatic }
+
   static func permission(_ status: CLAuthorizationStatus, _ accuracy: CLAccuracyAuthorization)
     -> String
   {

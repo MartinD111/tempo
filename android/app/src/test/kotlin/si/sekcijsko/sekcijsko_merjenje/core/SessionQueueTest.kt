@@ -31,6 +31,19 @@ class SessionQueueTest {
         assertTrue(SessionQueue.MAX_WAKE_MS >= 45 * 60 * 1000L)
     }
 
+    @Test fun aWaitingWakeIsNotADrive() {
+        val queue = SessionQueue()
+        assertFalse(queue.driving)
+        queue.begin(true)
+        assertFalse(queue.driving)
+        queue.promote()
+        assertTrue(queue.driving)
+        queue.end()
+        assertFalse(queue.driving)
+        queue.begin(false)
+        assertTrue(queue.driving)
+    }
+
     @Test fun promotionKeepsSessionAndSequence() {
         val queue = SessionQueue()
         queue.begin(true)

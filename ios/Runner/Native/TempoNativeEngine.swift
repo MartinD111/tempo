@@ -47,7 +47,7 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
     UIApplication.shared.connectedScenes.contains { $0.activationState == .foregroundActive }
   }
   private var canPrompt: Bool {
-    visible && mode == .idle && pendingPermission == nil && pendingBackground == nil
+    visible && !capture.driving && pendingPermission == nil && pendingBackground == nil
   }
   // `optedIn` is what the driver chose; `armed` is whether monitors are set up.
   private var supported = false

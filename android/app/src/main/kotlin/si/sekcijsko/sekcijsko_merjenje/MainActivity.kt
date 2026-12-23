@@ -60,14 +60,14 @@ class MainActivity : FlutterActivity(), ActivityHost {
     }
 
     override fun testSpeech(text: String, result: MethodChannel.Result) {
-        if (!visible || Capture.active || speech != null) return result.success(false)
+        if (!visible || Capture.queue.driving || speech != null) return result.success(false)
         val test = SpeechTest(this) { speech = null; result.success(it) }
         speech = test
         test.start(text)
     }
 
     override fun openSettings(): Boolean {
-        if (!visible || Capture.active) return false
+        if (!visible || Capture.queue.driving) return false
         return try {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 Uri.fromParts("package", packageName, null)))
@@ -76,7 +76,7 @@ class MainActivity : FlutterActivity(), ActivityHost {
     }
 
     override fun request(name: String, result: MethodChannel.Result) {
-        if (!visible || pending != null || Capture.active) {
+        if (!visible || pending != null || Capture.queue.driving) {
             result.error("busy", "A visible idle activity is required", null)
             return
         }

@@ -48,6 +48,19 @@ final class RunnerTests: XCTestCase {
     XCTAssertEqual(TempoArming.plan(optedIn: false, eligible: false), .remove)
   }
 
+  func testAWaitingWakeIsNotADrive() {
+    var capture = TempoCapture()
+    XCTAssertFalse(capture.driving)
+    capture.begin(.validating)
+    XCTAssertFalse(capture.driving)
+    XCTAssertTrue(capture.promote())
+    XCTAssertTrue(capture.driving)
+    _ = capture.end()
+    XCTAssertFalse(capture.driving)
+    capture.begin(.manual)
+    XCTAssertTrue(capture.driving)
+  }
+
   func testApproximateOrRestrictedCannotStartDrive() {
     XCTAssertEqual(TempoCapture.permission(.authorizedAlways, .reducedAccuracy), "approximate")
     XCTAssertEqual(TempoCapture.permission(.authorizedAlways, .fullAccuracy), "granted")

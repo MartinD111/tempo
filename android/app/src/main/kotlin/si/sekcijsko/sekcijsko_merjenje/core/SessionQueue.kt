@@ -20,6 +20,9 @@ internal class SessionQueue {
     var promoted = false
         private set
 
+    /** A drive is going on. A wake still waiting for its section is not one. */
+    val driving get() = sessionId.isNotEmpty() && !validating
+
     fun begin(automatic: Boolean) {
         fixes.clear()
         sequence = 0
