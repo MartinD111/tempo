@@ -95,17 +95,50 @@ final class SectionReading {
   final double? lengthMeters;
   final double? elapsedSeconds;
   final bool hasTunnels;
+
+  SectionReading _offset(double offset) {
+    final current = currentKmh;
+    final average = averageKmh;
+    if (offset == 0 || (current == null && average == null)) return this;
+    return SectionReading(
+      phase,
+      reason: reason,
+      currentKmh: current == null ? null : _shown(current, offset),
+      averageKmh: average == null ? null : _shown(average, offset),
+      remainingMeters: remainingMeters,
+      limitKmh: limitKmh,
+      progress: progress,
+      alert: alert,
+      crossingMs: crossingMs,
+      sectionId: sectionId,
+      sectionName: sectionName,
+      highway: highway,
+      direction: direction,
+      entryLabel: entryLabel,
+      exitLabel: exitLabel,
+      lengthMeters: lengthMeters,
+      elapsedSeconds: elapsedSeconds,
+      hasTunnels: hasTunnels,
+    );
+  }
 }
+
+/// Added to every speed the app shows, stores or warns on.
+const speedOffsetKmh = 4.0;
+
+/// A standstill stays at zero, matching the display smoother's deadband.
+double _shown(double kmh, double offset) => kmh < 1.5 ? kmh : kmh + offset;
 
 /// One instance per drive, one independent crossing history per direction.
 final class SectionEngine {
-  SectionEngine(List<RoadSection> sections)
+  SectionEngine(List<RoadSection> sections, {this.offsetKmh = 0})
     : _sections = List.unmodifiable(sections),
       _trackers = sections
           .where((section) => section.measurementEnabled)
-          .map(_Tracker.new)
+          .map((section) => _Tracker(section, offsetKmh))
           .toList(growable: false);
 
+  final double offsetKmh;
   final List<RoadSection> _sections;
   final List<_Tracker> _trackers;
   PositionFix? _last;
@@ -126,7 +159,10 @@ final class SectionEngine {
     }
   }
 
-  SectionReading add(PositionFix fix, {int? nowMs}) {
+  SectionReading add(PositionFix fix, {int? nowMs}) =>
+      _add(fix, nowMs: nowMs)._offset(offsetKmh);
+
+  SectionReading _add(PositionFix fix, {int? nowMs}) {
     final last = _last;
     if (last != null) {
       if (fix.timestampMs == last.timestampMs &&
@@ -236,9 +272,10 @@ final class SectionEngine {
 typedef _Sample = ({PositionFix fix, double meters});
 
 final class _Tracker {
-  _Tracker(this.section);
+  _Tracker(this.section, this.offsetKmh);
 
   final RoadSection section;
+  final double offsetKmh;
   static const _graceMs = 4000;
   static const _gapMs = 120000;
   // The 2.9 km Trojane tunnel alone takes over two minutes at 80 km/h.
@@ -472,7 +509,9 @@ final class _Tracker {
     final speed = fix.speedMps * 3.6;
     final previousWarning = _warning;
     final highest = math.max(speed, average ?? 0);
-    _warning = limit != null && highest > limit - (_warning ? 4 : 0);
+    _warning =
+        limit != null &&
+        _shown(highest, offsetKmh) > limit - (_warning ? 4 : 0);
     return SectionReading(
       _warning ? SectionPhase.warning : SectionPhase.measuring,
       reason: _warning ? 'overLimit' : 'measuring',

@@ -150,7 +150,7 @@ void main() {
     final sections = SectionCatalog.parse(
       File('assets/data/catalog.json').readAsStringSync(),
     );
-    final targets = [for (final s in sections) s.approach!];
+    final targets = [for (final s in sections) ?s.approach];
     expect(targets, hasLength(4));
     for (final approach in targets) {
       final gate = ApproachGate(targets);

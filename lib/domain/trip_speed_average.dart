@@ -2,6 +2,9 @@ part of 'section_engine.dart';
 
 /// Time-weighted GPS speed across observed intervals of a manual drive.
 final class TripSpeedAverage {
+  TripSpeedAverage({this.offsetKmh = 0});
+
+  final double offsetKmh;
   static const _maxGapMs = 4000;
   PositionFix? _anchor;
   bool? _usesMonotonic;
@@ -9,7 +12,9 @@ final class TripSpeedAverage {
   int _observedMs = 0;
   double _speedTime = 0;
 
-  double? get kmh => _observedMs == 0 ? null : _speedTime / _observedMs * 3.6;
+  double? get kmh => _observedMs == 0
+      ? null
+      : _shown(_speedTime / _observedMs * 3.6, offsetKmh);
 
   void add(PositionFix fix, {required int nowMs}) {
     final receiptAge = fix.receivedMs - fix.timestampMs;

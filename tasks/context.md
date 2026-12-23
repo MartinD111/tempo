@@ -1,4 +1,6 @@
 # Tempo • MPC v5
+2026-12-23 (afternoon). At the founder's request every speed the app shows, stores or warns on is measured speed + 4 km/h (`speedOffsetKmh`, standstill stays 0). Catalog gained the internal test section `test-koper-markovec-planet` (Koper, 1.94 km, limit set to 50, manual start only, no wake regions). It begins down the street on purpose: the repo is public. 147 Flutter tests and analysis pass. Not driven yet.
+
 2026-12-23. Merged feature/auto-start-sections into main and pushed at the founder's request, so Martin can pull it. Plan docs/superpowers/plans/2026-12-23-auto-start-sections.md.
 
 Automatic start is implemented on both platforms, off by default, in every build. Catalog approach regions wake native capture, one shared Flutter engine runs without a screen, and Dart decides whether the wake becomes a drive. Podmilj – Ločica is enabled. Grosuplje – Višnja Gora toward Novo mesto stays off until both portals have evidence.

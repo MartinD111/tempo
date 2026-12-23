@@ -26,15 +26,20 @@ enum Issue {
 }
 
 class Session extends ChangeNotifier {
-  Session(this.port, {DriveHistoryStore? history, int Function()? clock})
-    : history = history ?? DriveHistoryStore(),
-      _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch);
+  Session(
+    this.port, {
+    DriveHistoryStore? history,
+    int Function()? clock,
+    this.offsetKmh = 0,
+  }) : history = history ?? DriveHistoryStore(),
+       _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch);
   final TrackingPort port;
+  final double offsetKmh;
   final int Function() _clock;
   final DriveHistoryStore history;
   List<RoadSection> catalog = const [];
   final SpeedSmoother _smoother = SpeedSmoother();
-  final TripSpeedAverage _tripSpeed = TripSpeedAverage();
+  late final _tripSpeed = TripSpeedAverage(offsetKmh: offsetKmh);
   double? get displayCurrentKmh => reading.currentKmh == null
       ? null
       : _smoother.current ?? reading.currentKmh;
@@ -95,6 +100,9 @@ class Session extends ChangeNotifier {
       );
     }
   }
+
+  SectionEngine _newEngine(List<RoadSection> sections) =>
+      SectionEngine(sections, offsetKmh: offsetKmh);
 
   int _last = 0;
   String _id = '';
@@ -162,14 +170,14 @@ class Session extends ChangeNotifier {
       _record('catalog ${e.runtimeType}');
       catalog = const [];
     }
-    _engine = SectionEngine(catalog);
+    _engine = _newEngine(catalog);
     _sub = port.events.listen(
       _event,
       onError: (Object error) {
         _record('stream ${error.runtimeType}');
         if (!demo) {
           issue = Issue.unavailable;
-          _engine = SectionEngine(catalog);
+          _engine = _newEngine(catalog);
           _smoother.reset();
           _tripSpeed.breakContinuity();
           reading = const SectionReading(SectionPhase.degraded);
@@ -263,7 +271,7 @@ class Session extends ChangeNotifier {
     _ending = false;
     _smoother.reset();
     _tripSpeed.reset();
-    _engine = SectionEngine(catalog);
+    _engine = _newEngine(catalog);
     reading = const SectionReading(SectionPhase.idle);
   }
 
@@ -426,7 +434,7 @@ class Session extends ChangeNotifier {
     if (e.sequence <= _last) return;
     if (e.sequence != _last + 1) {
       _record('event gap');
-      _engine = SectionEngine(catalog);
+      _engine = _newEngine(catalog);
       _smoother.reset();
       _tripSpeed.breakContinuity();
     }
@@ -592,7 +600,7 @@ class Session extends ChangeNotifier {
     _changed();
     final route = await _route();
     if (_closed || !demo) return;
-    _engine = SectionEngine(route.sections);
+    _engine = _newEngine(route.sections);
     var index = 0;
     _timer = Timer.periodic(const Duration(milliseconds: 160), (t) {
       _process(route.fixes[index++], canNotify: false);

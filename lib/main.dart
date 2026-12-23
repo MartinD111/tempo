@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/theme/app_theme.dart';
+import 'domain/section_engine.dart';
 import 'features/drive/drive_screen.dart';
 import 'features/onboarding/onboarding_screen.dart';
 import 'tracking/session.dart';
@@ -24,7 +25,7 @@ class TempoApp extends StatefulWidget {
 }
 
 class _TempoAppState extends State<TempoApp> with WidgetsBindingObserver {
-  late final Session session = Session(widget.port);
+  late final Session session = Session(widget.port, offsetKmh: speedOffsetKmh);
   bool dark = true;
   bool _prefsLoaded = false;
   bool _onboardingDone = false;

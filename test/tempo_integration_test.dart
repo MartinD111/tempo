@@ -87,7 +87,7 @@ void main() {
     await t.pumpAndSettle();
     final ring = find.byType(SpeedometerRing);
     expect(
-      find.descendant(of: ring, matching: find.text('72')),
+      find.descendant(of: ring, matching: find.text('76')),
       findsOneWidget,
     );
     expect(
