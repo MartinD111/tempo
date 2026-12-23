@@ -72,6 +72,24 @@ A manual drive starts the card, because the app is open. An automatic drive star
 | Old values never look current | | | |
 | Card gone after the drive | | | |
 
+### Android Auto (internal flavor)
+
+The car service has not run in a car or on the desktop head unit (DHU). "Unknown sources" does not cover it: a car needs an install through Play Internal App Sharing or an internal test track. The DHU works with a phone connected by cable and needs neither.
+
+1. Install the internal build. An installed Tempo signed with another key has to be removed first, which deletes its history.
+2. DHU first: `flutter build apk --release --flavor internal`, install it, then run the head unit from the Android SDK with `./desktop-head-unit --usb`.
+3. Open Tempo in the car without a drive: four rows, "Ni aktivne vožnje".
+4. Start a drive on the phone while parked, lock it and drive for 20 minutes including a section. No template error may appear and Tempo must not close.
+5. Lose GPS: the current speed becomes "—".
+6. Unplug the phone during a drive. The drive continues on the phone. Plug it in again and the view returns.
+7. End the drive. The result stays for about a minute without a current speed.
+
+| Check | Phone, Android | Where (DHU / car) | Result |
+| --- | --- | --- | --- |
+| 20 min with a section, no template error | | | |
+| Values match the phone | | | |
+| Unplugging leaves the drive running | | | |
+
 ### Card without opening the app (experiment, Task 5)
 
 Decides whether automatic drives can have a card. The action exists only in a build made with:

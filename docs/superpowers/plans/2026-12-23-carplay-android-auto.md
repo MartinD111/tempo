@@ -28,7 +28,7 @@ Sources: [CarPlay App Programming Guide, 2026-10-13](https://developer.apple.com
 | 0 | Measuring and the automatic stop confirmed on the road | Test drives |
 | 1 | One car snapshot from Dart | Phase 0 |
 | 2 | iPhone Live Activity | Phase 1, an iPhone on iOS 26 |
-| 3 | Android Auto for internal testers | Phase 1, Tempo app record in Play Console, release signing key |
+| 3 | Android Auto for internal testers | Phase 1, Tempo app record in Play Console |
 | 4 | Full CarPlay app | Apple's entitlement |
 | 5 | Decision on public Android Auto | Phase 3 |
 
@@ -74,7 +74,7 @@ Request the entitlement (Task 7) as soon as the plan is approved. It costs nothi
 
 ## Phase 3: Android Auto, internal · `feature/android-auto-internal`
 
-**Task 6. Car service.** Add `androidx.car.app:app` and `app-projected` 1.7.0 (stable). Move the car files from `android/app/src/parked/` into a new `internal` product flavor, so the public build contains no car service.
+**Task 6. Car service.** Add `androidx.car.app:app` and `app-projected` 1.8.0 (stable since 2026-12-16). Move the car files from `android/app/src/parked/` into a new `internal` product flavor, so the public build contains no car service.
 
 - Flavors change build commands and APK paths. Update README and CI in the same commit.
 - Declare `SekcijskoCarAppService`, `automotive_app_desc` and `minCarApiLevel` only in that flavor. Use category IOT for testing only.
@@ -84,7 +84,7 @@ Request the entitlement (Task 7) as soon as the plan is approved. It costs nothi
 - The car screen shows a drive but does not start one: Android starts a manual drive only with the app visible.
 - Test the screen with `app-testing`, then on the DHU, then in a car through Internal App Sharing.
 
-The Play Console account exists. **Before the car test:** a Tempo app record in it and a release signing key, both to be confirmed by the founder. The build uses the debug key today. The key is the founder's decision and must be backed up.
+**Before the car test:** a Tempo app record in Play Console, to be confirmed by the founder. A release key is not needed for that test: [Internal App Sharing](https://support.google.com/googleplay/android-developer/answer/9844679) accepts any key and re-signs the build. A test track or public release does need one. The build uses the debug key today. The key is the founder's decision and must be backed up.
 
 **Done when** a 20-minute drive with a section runs in the car without a template error.
 
