@@ -3,7 +3,9 @@ import UIKit
 import UserNotifications
 
 @main
-@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+@objc class AppDelegate: FlutterAppDelegate {
+  private var engine: FlutterEngine?
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -15,11 +17,16 @@ import UserNotifications
     return launched
   }
 
-  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
-    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
-    let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "TempoNativePlugins")
-    if let messenger = registrar?.messenger() {
-      TempoNativeEngine.shared.attach(binaryMessenger: messenger)
-    }
+  /// One Flutter engine for the whole process, so Dart can run without a
+  /// screen and a scene that connects later shows the same session.
+  @discardableResult
+  func startEngine() -> FlutterEngine {
+    if let engine { return engine }
+    let engine = FlutterEngine(name: "tempo")
+    if !engine.run() { NSLog("Tempo: the Flutter engine did not start") }
+    GeneratedPluginRegistrant.register(with: engine)
+    TempoNativeEngine.shared.attach(binaryMessenger: engine.binaryMessenger)
+    self.engine = engine
+    return engine
   }
 }
