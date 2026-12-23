@@ -7,7 +7,14 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
   @MainActor FlutterStreamHandler
 {
   static let shared = TempoNativeEngine()
-  private enum Mode { case idle, manual, validating }
+  // A wake comes minutes before the portal; Dart normally decides sooner.
+  private static let maxWake: TimeInterval = 20 * 60
+  private static let maxAutomatic: TimeInterval = 90 * 60
+  private static let maxManual: TimeInterval = 6 * 3600
+  private static let listenerWait: TimeInterval = 30
+  private static let cooldown: TimeInterval = 10 * 60
+  // Farther than this from every section, movement does not turn GPS on.
+  private static let wakeReach: CLLocationDistance = 16_000
   private struct PermissionRequest {
     let id = UUID()
     let deadline = ContinuousClock.now + .seconds(10)
@@ -15,8 +22,8 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
   }
   private let location = CLLocationManager()
   private let alerts = TempoAlerts.shared
-  private var mode = Mode.idle
   private var capture = TempoCapture()
+  private var mode: TempoCapture.Mode { capture.mode }
   private var eventChannel: FlutterEventChannel?
   private var methodChannel: FlutterMethodChannel?
   private var sink: FlutterEventSink?
@@ -24,6 +31,7 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
   private var pendingBackground: FlutterResult?
   private var upgradeTimeout: DispatchWorkItem?
   private var expiry: DispatchWorkItem?
+  private var listenerCheck: DispatchWorkItem?
   private var startTime = Date.distantPast
   private var startedUptime = 0.0
   private var wake = ""
@@ -43,13 +51,13 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
   private var canPrompt: Bool {
     visible && mode == .idle && pendingPermission == nil && pendingBackground == nil
   }
+  // `optedIn` is what the driver chose; `automatic` is whether monitors run.
   private var supported = false
   private var optedIn = false
   private var automatic = false
-  #if DEBUG
-    private let experiment = TempoWake()
-    private let setting = "tempo.automatic"
-  #endif
+  private let waker = TempoWake()
+  private let setting = "tempo.automatic"
+  private let blockedSetting = "tempo.blockedUntil"
 
   private override init() {
     super.init()
@@ -57,27 +65,25 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
     NotificationCenter.default.addObserver(
       self, selector: #selector(finishVisibleRequests), name: UIScene.didActivateNotification,
       object: nil)
-    #if DEBUG
-      supported =
-        CLLocationManager.significantLocationChangeMonitoringAvailable()
-        && CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self)
-      experiment.onWake = { [weak self] reason in self?.validate(reason) }
-      experiment.onFailure = { [weak self] in self?.disableAutomatic() }
-      NotificationCenter.default.addObserver(
-        self, selector: #selector(restore),
-        name: UIApplication.protectedDataDidBecomeAvailableNotification,
-        object: nil)
-    #endif
+    supported =
+      CLLocationManager.significantLocationChangeMonitoringAvailable()
+      && CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self)
+    waker.onWake = { [weak self] reason in self?.validate(reason) }
+    waker.onFailure = { [weak self] in self?.disarm() }
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(restore),
+      name: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil)
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(restore),
+      name: UIApplication.backgroundRefreshStatusDidChangeNotification, object: nil)
   }
 
+  /// Reads the driver's choice and arms the monitors if they are allowed.
   @objc func restore() {
-    #if DEBUG
-      guard UIApplication.shared.isProtectedDataAvailable,
-        UserDefaults.standard.bool(forKey: setting), !optedIn
-      else { return }
-      optedIn = true
-      if eligible { arm() } else { disableAutomatic() }
-    #endif
+    // No protected-data check: it is false while the phone is locked, which is
+    // when most wakes happen. Before the first unlock this simply reads false.
+    optedIn = UserDefaults.standard.bool(forKey: setting)
+    reconcile()
   }
 
   func attach(binaryMessenger: FlutterBinaryMessenger) {
@@ -109,23 +115,26 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
         result(false)
         return
       }
-      #if DEBUG
-        if !enable {
-          disableAutomatic()
-          result(true)
-          return
-        }
-        guard canPrompt, eligible else {
-          result(false)
-          return
-        }
-        optedIn = true
-        UserDefaults.standard.set(true, forKey: setting)
-        arm()
-        result(automatic)
-      #else
-        result(!enable)
-      #endif
+      if !enable {
+        optedIn = false
+        UserDefaults.standard.set(false, forKey: setting)
+        disarm()
+        result(true)
+        return
+      }
+      guard canPrompt, eligible else {
+        result(false)
+        return
+      }
+      optedIn = true
+      UserDefaults.standard.set(true, forKey: setting)
+      arm()
+      result(automatic)
+    case "promoteAutomatic":
+      // The title is for Android's notification; iOS shows the location indicator.
+      result(promote())
+    case "endAutomatic":
+      result(endAutomatic(call.arguments as? String ?? ""))
     case "stopManualDrive":
       if mode == .manual { stop() }
       result(true)
@@ -170,7 +179,8 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
       alerts.settings { settings in
         var state: [String: Any] = settings
         state["permission"] = self.permission
-        state["running"] = self.mode == .manual
+        state["mode"] = self.mode.rawValue
+        state["running"] = self.mode == .manual || self.mode == .automatic
         state["validating"] = self.mode == .validating
         state["automatic"] = self.automatic
         state["optedIn"] = self.optedIn
@@ -183,10 +193,9 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
         state["listenerAtFirstFix"] = self.hadListener
         state["failure"] = self.failure
         state["backgroundRefresh"] = UIApplication.shared.backgroundRefreshStatus == .available
-        #if DEBUG
-          state["stationRegistered"] = self.experiment.registered
-          if let reason = self.experiment.failure { state["failure"] = reason }
-        #endif
+        state["stationRegistered"] = self.waker.registered
+        state["registration"] = "\(self.waker.regions) regions"
+        if let reason = self.waker.failure { state["failure"] = reason }
         result(state)
       }
     case "startManualDrive":
@@ -235,24 +244,20 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
   }
 
   private func requestBackground(_ result: @escaping FlutterResult) {
-    #if DEBUG
-      guard canPrompt, supported, permission == "granted" else {
-        result(false)
-        return
-      }
-      if location.authorizationStatus == .authorizedAlways {
-        result(true)
-        return
-      }
-      pendingBackground = result
-      location.requestAlwaysAuthorization()
-      // Allow Once or refusing an upgrade may not produce an authorization callback.
-      let timeout = DispatchWorkItem { [weak self] in self?.finishUpgrade() }
-      upgradeTimeout = timeout
-      DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: timeout)
-    #else
+    guard canPrompt, supported, permission == "granted" else {
       result(false)
-    #endif
+      return
+    }
+    if location.authorizationStatus == .authorizedAlways {
+      result(true)
+      return
+    }
+    pendingBackground = result
+    location.requestAlwaysAuthorization()
+    // Allow Once or refusing an upgrade may not produce an authorization callback.
+    let timeout = DispatchWorkItem { [weak self] in self?.finishUpgrade() }
+    upgradeTimeout = timeout
+    DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: timeout)
   }
 
   private func finishUpgrade() {
@@ -264,7 +269,6 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
   }
 
   func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-    reconcile()
     finishVisibleRequests()
     sink?(["version": 1, "kind": "authorizationChanged"])
   }
@@ -272,6 +276,7 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
   // A system sheet can report its choice before the Flutter scene is active.
   // Keep the user action eligible to continue only within its original deadline.
   @objc private func finishVisibleRequests() {
+    reconcile()
     if let request = pendingPermission {
       if ContinuousClock.now >= request.deadline {
         finishPermission(request.id, reply: "timeout")
@@ -284,44 +289,69 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
   }
 
   private func reconcile() {
-    #if DEBUG
-      if optedIn && !eligible { disableAutomatic() }
-    #endif
+    if optedIn {
+      if eligible { arm() } else if automatic { disarm() }
+    }
     if permission != "granted" { stop() }
   }
 
-  #if DEBUG
-    private var eligible: Bool {
-      supported && permission == "granted" && location.authorizationStatus == .authorizedAlways
-        && UIApplication.shared.backgroundRefreshStatus == .available
-    }
+  private var eligible: Bool {
+    supported && permission == "granted" && location.authorizationStatus == .authorizedAlways
+      && UIApplication.shared.backgroundRefreshStatus == .available
+  }
 
-    private func arm() {
-      guard !automatic else { return }
-      experiment.enable()
-      automatic = true
-      location.startMonitoringSignificantLocationChanges()
-    }
+  private func arm() {
+    guard !automatic else { return }
+    waker.enable()
+    automatic = true
+    location.startMonitoringSignificantLocationChanges()
+  }
 
-    private func disableAutomatic() {
-      guard optedIn || automatic else { return }
-      optedIn = false
-      automatic = false
-      UserDefaults.standard.set(false, forKey: setting)
-      location.stopMonitoringSignificantLocationChanges()
-      experiment.disable()
-      if mode == .validating { stop() }
-    }
+  /// Stops the monitors. The driver's choice stays.
+  private func disarm() {
+    automatic = false
+    location.stopMonitoringSignificantLocationChanges()
+    waker.disable()
+    if mode == .validating { stop() }
+  }
 
-    private func validate(_ reason: String) {
-      guard automatic, mode == .idle, eligible else { return }
-      begin(.validating, reason: reason)
-    }
-  #endif
+  private func validate(_ reason: String) {
+    let blockedUntil = UserDefaults.standard.double(forKey: blockedSetting)
+    guard automatic, mode == .idle, eligible, Date().timeIntervalSince1970 >= blockedUntil
+    else { return }
+    // Location first: it keeps the process alive while the engine starts.
+    begin(.validating, reason: reason)
+    (UIApplication.shared.delegate as? AppDelegate)?.startEngine()
+  }
 
-  private func begin(_ requested: Mode, reason: String) {
+  private func promote() -> Bool {
+    guard capture.promote() else { return false }
+    listenerCheck?.cancel()
+    expire(after: Self.maxAutomatic)
+    return true
+  }
+
+  /// Ends a waiting wake or an automatic drive. Manual drives are untouched.
+  private func endAutomatic(_ reason: String) -> Bool {
+    guard mode == .validating || mode == .automatic else { return false }
+    // The driver stopped a drive: do not start another one straight away.
+    if reason == "user" {
+      UserDefaults.standard.set(
+        Date().timeIntervalSince1970 + Self.cooldown, forKey: blockedSetting)
+    }
+    stop()
+    return true
+  }
+
+  private func expire(after limit: TimeInterval) {
+    expiry?.cancel()
+    let item = DispatchWorkItem { [weak self] in self?.stop() }
+    expiry = item
+    DispatchQueue.main.asyncAfter(deadline: .now() + limit, execute: item)
+  }
+
+  private func begin(_ requested: TempoCapture.Mode, reason: String) {
     alerts.cancelSpeech()
-    mode = requested
     wake = reason
     failure = ""
     hadListener = false
@@ -329,24 +359,30 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
     startTime = Date()
     startedUptime = ProcessInfo.processInfo.systemUptime
     stationarySince = nil
-    capture.begin(source: reason)
+    capture.begin(requested)
     location.activityType = .automotiveNavigation
     location.desiredAccuracy = kCLLocationAccuracyBestForNavigation
     location.pausesLocationUpdatesAutomatically = false
     location.showsBackgroundLocationIndicator = true
     location.allowsBackgroundLocationUpdates = true
     location.startUpdatingLocation()
-    let item = DispatchWorkItem { [weak self] in self?.stop() }
-    expiry = item
-    DispatchQueue.main.asyncAfter(
-      deadline: .now() + (requested == .manual ? 6 * 3600 : 45), execute: item)
+    expire(after: requested == .manual ? Self.maxManual : Self.maxWake)
+    guard requested == .validating else { return }
+    // Without Dart there is nobody to decide what the wake becomes.
+    let check = DispatchWorkItem { [weak self] in
+      guard let self, self.mode == .validating, self.sink == nil else { return }
+      self.stop()
+    }
+    listenerCheck = check
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.listenerWait, execute: check)
   }
 
   private func stop() {
     guard mode != .idle else { return }
     expiry?.cancel()
     expiry = nil
-    mode = .idle
+    listenerCheck?.cancel()
+    listenerCheck = nil
     location.stopUpdatingLocation()
     location.pausesLocationUpdatesAutomatically = true
     location.allowsBackgroundLocationUpdates = false
@@ -360,14 +396,13 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
 
   func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
     reconcile()
-    #if DEBUG
-      if mode == .idle, let last = locations.last, last.timestamp > startTime,
-        (-120...0).contains(last.timestamp.timeIntervalSinceNow)
-      {
-        validate("significantChange")
-        return
-      }
-    #endif
+    if mode == .idle, let last = locations.last, last.timestamp > startTime,
+      (-120...0).contains(last.timestamp.timeIntervalSinceNow),
+      TempoApproaches.isNear(last.coordinate, within: Self.wakeReach)
+    {
+      validate("significantChange")
+      return
+    }
     guard mode != .idle else { return }
     for fix in locations where fix.timestamp >= startTime {
       let now = Date()
@@ -378,17 +413,15 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
           wakeToFixMs = Int((ProcessInfo.processInfo.systemUptime - startedUptime) * 1000)
           hadListener = sink != nil
         }
-        #if DEBUG
-          if automatic, (0...1).contains(fix.speed) {
-            if let since = stationarySince {
-              if fix.timestamp.timeIntervalSince(since) >= 10 { experiment.anchor(fix.coordinate) }
-            } else {
-              stationarySince = fix.timestamp
-            }
+        if automatic, (0...1).contains(fix.speed) {
+          if let since = stationarySince {
+            if fix.timestamp.timeIntervalSince(since) >= 10 { waker.anchor(fix.coordinate) }
           } else {
-            stationarySince = nil
+            stationarySince = fix.timestamp
           }
-        #endif
+        } else {
+          stationarySince = nil
+        }
       } else {
         stationarySince = nil
       }
@@ -400,9 +433,7 @@ final class TempoNativeEngine: NSObject, @MainActor CLLocationManagerDelegate,
   func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
     failure = "coreLocation.\((error as NSError).code)"
     if (error as? CLError)?.code == .denied {
-      #if DEBUG
-        disableAutomatic()
-      #endif
+      disarm()
       stop()
     }
   }

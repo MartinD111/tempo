@@ -69,6 +69,6 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>If you enable the automatic experiment, Tempo uses background location to briefly check GPS when it detects movement, even when the app isn’t open.</string>
+	<string>Tempo uses location in the background, even when the app is closed or not in use, to start a drive automatically before an average-speed section. Location stays on your phone. You can turn this off at any time.</string>
 </dict>
 </plist>

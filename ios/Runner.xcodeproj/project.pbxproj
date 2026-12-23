@@ -10,6 +10,7 @@
 		A1B2C3D42EC3CC0800C63660 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42EC3CC0800C63661 /* PrivacyInfo.xcprivacy */; };
 		A1B2C3D42EC3CC0800C63642 /* TempoAlerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42EC3CC0800C63652 /* TempoAlerts.swift */; };
 		A1B2C3D42EC3CC0800C63641 /* TempoWake.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42EC3CC0800C63651 /* TempoWake.swift */; };
+		A1B2C3D42EC3CC0800C63643 /* TempoApproaches.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42EC3CC0800C63653 /* TempoApproaches.swift */; };
 		A1B2C3D42EC3CC0800C63640 /* TempoCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42EC3CC0800C63650 /* TempoCapture.swift */; };
 		A1B2C3D42EC3CC0800C63630 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42EC3CC0800C63631 /* InfoPlist.strings */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
@@ -51,6 +52,7 @@
 		A1B2C3D42EC3CC0800C63661 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A1B2C3D42EC3CC0800C63652 /* TempoAlerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/TempoAlerts.swift; sourceTree = "<group>"; };
 		A1B2C3D42EC3CC0800C63651 /* TempoWake.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/TempoWake.swift; sourceTree = "<group>"; };
+		A1B2C3D42EC3CC0800C63653 /* TempoApproaches.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/TempoApproaches.swift; sourceTree = "<group>"; };
 		A1B2C3D42EC3CC0800C63650 /* TempoCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/TempoCapture.swift; sourceTree = "<group>"; };
 		A1B2C3D42EC3CC0800C63633 /* sl */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = sl; path = sl.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		A1B2C3D42EC3CC0800C63632 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
@@ -145,6 +147,7 @@
 				A1B2C3D42EC3CC0800C63613 /* TempoNativeEngine.swift */,
 				A1B2C3D42EC3CC0800C63652 /* TempoAlerts.swift */,
 				A1B2C3D42EC3CC0800C63651 /* TempoWake.swift */,
+				A1B2C3D42EC3CC0800C63653 /* TempoApproaches.swift */,
 				A1B2C3D42EC3CC0800C63650 /* TempoCapture.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
@@ -313,6 +316,7 @@
 				A1B2C3D42EC3CC0800C63603 /* TempoNativeEngine.swift in Sources */,
 				A1B2C3D42EC3CC0800C63642 /* TempoAlerts.swift in Sources */,
 				A1B2C3D42EC3CC0800C63641 /* TempoWake.swift in Sources */,
+				A1B2C3D42EC3CC0800C63643 /* TempoApproaches.swift in Sources */,
 				A1B2C3D42EC3CC0800C63640 /* TempoCapture.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

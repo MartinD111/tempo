@@ -4,6 +4,9 @@ import Foundation
 /// A volatile per-session buffer. Ending a drive removes every coordinate.
 struct TempoCapture {
   typealias Event = [String: Any]
+  /// `validating` is a wake that Dart has not yet turned into a drive.
+  enum Mode: String { case idle, manual, validating, automatic }
+  private(set) var mode = Mode.idle
   private(set) var sessionId = ""
   private var source = ""
   private var sequence = 0
@@ -22,10 +25,18 @@ struct TempoCapture {
     }
   }
 
-  mutating func begin(source: String) {
+  mutating func begin(_ mode: Mode) {
     self = TempoCapture()
     sessionId = UUID().uuidString
-    self.source = source
+    self.mode = mode
+    source = mode == .manual ? "manual" : "automatic"
+  }
+
+  /// Turns a waiting wake into a drive, keeping its session.
+  mutating func promote() -> Bool {
+    guard mode == .validating else { return false }
+    mode = .automatic
+    return true
   }
 
   private mutating func append(_ payload: Event) -> Event {
@@ -58,6 +69,7 @@ struct TempoCapture {
   }
 
   mutating func end() -> Event {
+    mode = .idle
     queue.removeAll()
     return append(["kind": "stopped", "receivedMs": Int64(Date().timeIntervalSince1970 * 1000)])
   }
