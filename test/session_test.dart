@@ -372,7 +372,7 @@ void main() {
   test('catalog ships four internally consistent directional geometries', () {
     final raw = File('assets/data/catalog.json').readAsStringSync();
     final sections = SectionCatalog.parse(raw);
-    const paused = {'a1-podmilj-locica-mb', 'a2-grosuplje-visnja-gora-nm'};
+    const paused = {'a2-grosuplje-visnja-gora-nm'};
     expect(sections, hasLength(4));
     expect(
       sections.where((s) => !s.measurementEnabled).map((s) => s.id).toSet(),
@@ -393,6 +393,8 @@ void main() {
       expect(s.highway, anyOf('A1', 'A2'));
       expect(s.name, isNotEmpty);
       expect(s.direction, isNotEmpty);
+      expect(s.approach, isNotNull, reason: '${s.id} approach');
+      expect(s.approach!.sectionId, s.id);
     }
 
     final decoded = jsonDecode(raw) as Map<String, Object?>;
@@ -442,6 +444,24 @@ void main() {
 
     final rawSections = decoded['sections']! as List<Object?>;
     for (final section in rawSections.cast<Map<String, Object?>>()) {
+      final approach = section['approach']! as Map<String, Object?>;
+      final target = (approach['target']! as List<Object?>).cast<num>();
+      final regions = (approach['regions']! as List<Object?>)
+          .cast<Map<String, Object?>>();
+      expect(regions.map((r) => r['id']), ['far', 'near']);
+      for (final region in regions) {
+        expect(region['radiusMeters']! as num, greaterThanOrEqualTo(2500));
+      }
+      final near = (regions.last['center']! as List<Object?>).cast<num>();
+      const perDegree = math.pi * 6371000 / 180;
+      final north = (target[0] - near[0]) * perDegree;
+      final east =
+          (target[1] - near[1]) * perDegree * math.cos(near[0] * math.pi / 180);
+      expect(
+        math.sqrt(north * north + east * east),
+        lessThan(regions.last['radiusMeters']! as num),
+        reason: '${section['id']} near region holds the target',
+      );
       final id = section['id'];
       final points = (section['polyline']! as List<Object?>).map((value) {
         final coords = (value! as List<Object?>).cast<num>();
@@ -483,6 +503,36 @@ void main() {
     final manifest = File('pubspec.yaml').readAsStringSync();
     expect(manifest, isNot(contains('slovenia_sections.json')));
     expect(manifest, isNot(contains('assets/gpx/')));
+  });
+  test('a catalog approach is optional but never half read', () {
+    final raw = File('assets/data/catalog.json').readAsStringSync();
+    String edit(void Function(Map<String, Object?> section) change) {
+      final decoded = jsonDecode(raw) as Map<String, Object?>;
+      final sections = (decoded['sections']! as List<Object?>)
+          .cast<Map<String, Object?>>();
+      change(sections.first);
+      return jsonEncode(decoded);
+    }
+
+    final without = SectionCatalog.parse(edit((s) => s.remove('approach')));
+    expect(without.first.approach, isNull);
+    for (final broken in <Object?>[
+      {'headingDeg': 85},
+      {
+        'target': [46.2, 14.8],
+        'headingDeg': 361,
+      },
+      {
+        'target': [96.0, 14.8],
+        'headingDeg': 85,
+      },
+    ]) {
+      expect(
+        () => SectionCatalog.parse(edit((s) => s['approach'] = broken)),
+        throwsFormatException,
+        reason: '$broken',
+      );
+    }
   });
   test(
     'no settings prompt loop for background denial or service disabled',

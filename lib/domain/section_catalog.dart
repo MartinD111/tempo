@@ -47,9 +47,25 @@ abstract final class SectionCatalog {
         entry: Gate(_point(a), _point(b)),
         exit: Gate(_point(c), _point(d)),
         polyline: points.map(_point).toList(growable: false),
+        approach: _approach(id, (raw as Map<Object?, Object?>)['approach']),
       );
     }
     throw const FormatException('Invalid section catalog entry');
+  }
+
+  static ApproachTarget? _approach(String sectionId, Object? raw) {
+    if (raw == null) return null;
+    if (raw case {'target': final target, 'headingDeg': final num heading}) {
+      final entry = _point(target);
+      if (entry._valid && heading >= 0 && heading < 360) {
+        return ApproachTarget(
+          sectionId: sectionId,
+          entry: entry,
+          headingDeg: heading.toDouble(),
+        );
+      }
+    }
+    throw const FormatException('Invalid section approach');
   }
 
   static GeoPoint _point(Object? raw) {

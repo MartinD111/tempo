@@ -46,6 +46,19 @@ final class _Segment {
   }
 }
 
+/// Where Tempo waits for the driver before a section: the earliest point that
+/// counts as the entry, and the direction of travel there.
+final class ApproachTarget {
+  const ApproachTarget({
+    required this.sectionId,
+    required this.entry,
+    required this.headingDeg,
+  });
+  final String sectionId;
+  final GeoPoint entry;
+  final double headingDeg;
+}
+
 /// A directional centerline with approach and departure run-out. Gate
 /// chainages are calibrated to the verified distance between the two lines.
 final class RoadSection {
@@ -64,6 +77,7 @@ final class RoadSection {
     this.exitLabel = '',
     this.hasTunnels = false,
     this.measurementEnabled = true,
+    this.approach,
   }) {
     final limit = limitKmh;
     if (id.trim().isEmpty ||
@@ -105,6 +119,7 @@ final class RoadSection {
   final String exitLabel;
   final bool hasTunnels;
   final bool measurementEnabled;
+  final ApproachTarget? approach;
   static const _strictCorridor = 14.0;
   final _legs = <_Segment>[];
   late final GeoPoint _origin;
