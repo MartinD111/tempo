@@ -4,6 +4,7 @@ import android.content.Context
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.embedding.engine.dart.DartExecutor
+import si.sekcijsko.sekcijsko_merjenje.car.CarBridge
 
 /**
  * The one Dart session of this process. It runs with or without a screen, so a
@@ -19,6 +20,7 @@ internal object TempoEngine {
         val app = context.applicationContext
         val engine = FlutterEngine(app) // The constructor registers the plugins.
         TempoChannels.attach(app, engine.dartExecutor.binaryMessenger)
+        CarBridge.attach(engine.dartExecutor.binaryMessenger)
         engine.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault())
         cache.put(ID, engine)
         return engine

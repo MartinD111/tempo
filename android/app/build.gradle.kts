@@ -24,6 +24,19 @@ android {
         versionName = flutter.versionName
     }
 
+    // `internal` adds the Android Auto screen for testers. `store` has no car
+    // service: Tempo fits no public car category. Both share one app ID.
+    flavorDimensions += "audience"
+    productFlavors {
+        create("store") {
+            dimension = "audience"
+            isDefault = true
+        }
+        create("internal") { dimension = "audience" }
+    }
+
+    testOptions { unitTests.isIncludeAndroidResources = true }
+
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName("debug")
@@ -43,8 +56,19 @@ dependencies {
     testImplementation("org.json:json:20180813")
     // Native FusedLocationProviderClient for reliable ForegroundService GPS telemetry
     implementation("com.google.android.gms:play-services-location:21.3.0")
+    "internalImplementation"("androidx.car.app:app:1.8.0")
+    "internalImplementation"("androidx.car.app:app-projected:1.8.0")
+    "testInternalImplementation"("androidx.car.app:app-testing:1.8.0")
+    "testInternalImplementation"("org.robolectric:robolectric:4.18.1")
 }
 
 flutter {
     source = "../.."
+}
+
+// The Flutter plugin copies its assets without telling the unit test packaging.
+tasks.configureEach {
+    Regex("package(.+)UnitTestForUnitTest").matchEntire(name)?.let {
+        dependsOn("copyFlutterAssets${it.groupValues[1]}")
+    }
 }

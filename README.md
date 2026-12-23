@@ -21,11 +21,13 @@ flutter pub get
 flutter analyze
 flutter test --concurrency=1 --coverage
 flutter build ios --debug --no-codesign
-flutter build apk --debug
-(cd android && ./gradlew :app:testDebugUnitTest :app:processReleaseMainManifest --max-workers=1)
+flutter build apk --debug --flavor store
+(cd android && ./gradlew :app:testInternalDebugUnitTest :app:testStoreDebugUnitTest --max-workers=2)
 ```
 
-For a provisioned test phone use `flutter run -d <device-id>`. Keep the Mac connected until the debug session stops. Use an independently signed build for actual cold-start measurements. Never distribute the existing Android debug-signed configuration. Use Git to transfer source and regenerate outputs. Close tools using TempoDev and eject it before ejecting PortableSSD.
+Android has two flavors with the same app ID, and every Android command needs `--flavor`. `store` is the ordinary app. `internal` adds the Android Auto screen for testers and must never be published. Outputs are `build/app/outputs/flutter-apk/app-<flavor>-release.apk` and `build/app/outputs/bundle/internalRelease/app-internal-release.aab`. iOS has no flavors.
+
+For a provisioned test phone use `flutter run -d <device-id>`, on Android with `--flavor store`. Keep the Mac connected until the debug session stops. Use an independently signed build for actual cold-start measurements. Never distribute the existing Android debug-signed configuration. Use Git to transfer source and regenerate outputs. Close tools using TempoDev and eject it before ejecting PortableSSD.
 
 ## Internal controls
 
