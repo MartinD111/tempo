@@ -2,6 +2,7 @@ package si.sekcijsko.sekcijsko_merjenje.core
 
 import android.Manifest.permission.ACTIVITY_RECOGNITION
 import android.annotation.SuppressLint
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -32,6 +33,7 @@ internal object Automatic {
     const val supported = true
     const val MOTION = "si.sekcijsko.action.MOTION"
     const val REGION = "si.sekcijsko.action.REGION"
+    private const val RETRY = "si.sekcijsko.action.RETRY"
     private const val STATIONARY = "stationary"
     private const val ENTER = ActivityTransition.ACTIVITY_TRANSITION_ENTER
     private const val EXIT = ActivityTransition.ACTIVITY_TRANSITION_EXIT
@@ -78,6 +80,27 @@ internal object Automatic {
             Intent(context, WakeReceiver::class.java).setAction(action), flags)
     }
 
+    private fun retry(context: Context) = PendingIntent.getBroadcast(context, 1,
+        Intent(context, WakeReceiver::class.java).setAction(RETRY),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+    /**
+     * Nothing tells a closed app that location is back on, so it has to look again.
+     * The alarm is inexact, which needs no permission.
+     */
+    fun retryLater(context: Context) = context.getSystemService(AlarmManager::class.java)
+        .setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
+            SystemClock.elapsedRealtime() + AlarmManager.INTERVAL_FIFTEEN_MINUTES, retry(context))
+
+    /** Play services drops the geofences, typically when location is switched off. */
+    fun noteDropped(context: Context, intent: Intent) {
+        if (intent.action != REGION) return
+        val event = GeofencingEvent.fromIntent(intent) ?: return
+        if (!event.hasError()) return
+        registered = false
+        status = "geofenceError-${event.errorCode}"
+    }
+
     private fun remove(context: Context) {
         registered = false
         pending = false
@@ -103,6 +126,7 @@ internal object Automatic {
         if (!enabled) {
             prefs(app).edit().putBoolean("optedIn", false).apply()
             remove(app)
+            context.getSystemService(AlarmManager::class.java).cancel(retry(app))
             status = "off"
             if (Capture.queue.validating) TempoLocationService.stop(app, "optOut")
             done(true)
@@ -119,6 +143,7 @@ internal object Automatic {
         if (!allowed(context)) {
             remove(context)
             status = "unavailable"
+            retryLater(context)
             if (Capture.queue.validating) TempoLocationService.stop(context, "accessLost")
         } else if (!pending && !Capture.active &&
             (!registered || motionGranted != context.has(ACTIVITY_RECOGNITION))) {
@@ -165,7 +190,7 @@ internal object Automatic {
         registered = false
         status = "registering"
         val timeout = Handler(Looper.getMainLooper())
-        fun finish(result: String, ok: Boolean) {
+        fun finish(result: String, armed: Boolean) {
             timeout.removeCallbacksAndMessages(null)
             if (ticket != generation) {
                 done(false)
@@ -173,8 +198,9 @@ internal object Automatic {
             }
             generation++
             pending = false
-            registered = ok && allowed(context)
+            registered = armed && allowed(context)
             status = result
+            if (!registered && optedIn(context)) retryLater(context)
             done(registered)
         }
         timeout.postDelayed({
@@ -198,15 +224,9 @@ internal object Automatic {
                     } catch (_: RuntimeException) { null }
                     Tasks.whenAllComplete(listOfNotNull(motion, region)).addOnCompleteListener {
                         if (ticket == generation) {
-                            val registeredMotion = motion?.isSuccessful == true
-                            val registeredRegion = region?.isSuccessful == true
-                            val result = when {
-                                registeredMotion && registeredRegion -> "motion+region"
-                                registeredMotion -> "motion"
-                                registeredRegion -> "region"
-                                else -> "noTrigger"
-                            }
-                            finish(result, registeredMotion || registeredRegion)
+                            val outcome = Registration.of(
+                                motion?.isSuccessful == true, region?.isSuccessful == true)
+                            finish(outcome.status, outcome.armed)
                         }
                     }
                 }
@@ -231,11 +251,7 @@ internal object Automatic {
             }
             REGION -> {
                 val event = GeofencingEvent.fromIntent(intent) ?: return null
-                if (event.hasError()) {
-                    registered = false
-                    status = "geofenceError-${event.errorCode}"
-                    return null
-                }
+                if (event.hasError()) return null
                 val ids = event.triggeringGeofences?.map { it.requestId } ?: return null
                 if (event.geofenceTransition == Geofence.GEOFENCE_TRANSITION_EXIT && STATIONARY in ids)
                     return "stationaryExit"
@@ -250,7 +266,13 @@ internal object Automatic {
 class WakeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext
-        if (!Automatic.allowed(app)) return
+        if (!Automatic.optedIn(app)) return
+        // First: the error arrives just when the app is no longer allowed to wake.
+        Automatic.noteDropped(app, intent)
+        if (!Automatic.allowed(app)) {
+            Automatic.retryLater(app)
+            return
+        }
         if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             val pending = goAsync()
             Automatic.register(app) { pending.finish() }

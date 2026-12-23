@@ -57,8 +57,6 @@ class TempoLocationService : Service() {
         const val STOP = "si.sekcijsko.action.STOP_DRIVE"
         private const val START = "si.sekcijsko.action.START_DRIVE"
         private const val MAX_DRIVE_MS = 6 * 60 * 60 * 1000L
-        // A wake comes minutes before the portal; Dart normally decides sooner.
-        private const val MAX_WAKE_MS = 20 * 60 * 1000L
         private const val MAX_AUTOMATIC_MS = 90 * 60 * 1000L
         private const val LISTENER_MS = 30_000L
 
@@ -150,7 +148,7 @@ class TempoLocationService : Service() {
 
     @SuppressLint("MissingPermission")
     private fun subscribe(automatic: Boolean) {
-        val duration = if (automatic) MAX_WAKE_MS + MAX_AUTOMATIC_MS else MAX_DRIVE_MS
+        val duration = if (automatic) SessionQueue.MAX_WAKE_MS + MAX_AUTOMATIC_MS else MAX_DRIVE_MS
         val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000)
             .setMinUpdateIntervalMillis(500)
             .setMaxUpdateAgeMillis(0)
@@ -189,7 +187,7 @@ class TempoLocationService : Service() {
             .addOnFailureListener { fail(it.javaClass.simpleName) }
         handler.postDelayed({ if (!Capture.running) fail("startTimeout") }, 10000)
         val expiry = Runnable { if (ownsSession()) stop(this, "expired") }
-        handler.postDelayed(expiry, if (automatic) MAX_WAKE_MS else MAX_DRIVE_MS)
+        handler.postDelayed(expiry, if (automatic) SessionQueue.MAX_WAKE_MS else MAX_DRIVE_MS)
         if (!automatic) return
         handler.postDelayed({
             if (ownsSession() && Capture.queue.validating && Capture.sink == null) stop(this, "noListener")

@@ -4,6 +4,12 @@ import java.util.UUID
 
 /** Main-thread only. Never persisted, scoped to a single drive. */
 internal class SessionQueue {
+    companion object {
+        // A jam can hold the car between the wake and the portal for a long time.
+        // This is only the safety net: Dart ends a hopeless wait much sooner.
+        const val MAX_WAKE_MS = 60 * 60 * 1000L
+    }
+
     private val fixes = ArrayDeque<Map<String, Any>>()
     private var sequence = 0L
     var sessionId = ""

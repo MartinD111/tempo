@@ -27,6 +27,10 @@ class SessionQueueTest {
         assertEquals(1L, queue.append(emptyMap())["sequence"])
     }
 
+    @Test fun aWaitingWakeOutlastsAJamBeforeThePortal() {
+        assertTrue(SessionQueue.MAX_WAKE_MS >= 45 * 60 * 1000L)
+    }
+
     @Test fun promotionKeepsSessionAndSequence() {
         val queue = SessionQueue()
         queue.begin(true)
