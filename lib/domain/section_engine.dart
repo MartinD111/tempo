@@ -240,7 +240,13 @@ final class _Tracker {
 
   final RoadSection section;
   static const _graceMs = 4000;
-  static const _tunnelGapMs = 120000;
+  static const _gapMs = 120000;
+  // The 2.9 km Trojane tunnel alone takes over two minutes at 80 km/h.
+  static const _tunnelGapMs = 300000;
+
+  /// A road that cannot be left, where losing the signal is normal.
+  bool get _closedTunnels => section.hasTunnels && section.unambiguous;
+  int get _gapLimitMs => _closedTunnels ? _tunnelGapMs : _gapMs;
 
   _Sample? _previous;
   double? _enteredMs;
@@ -264,7 +270,11 @@ final class _Tracker {
   void degrade(int time, {PositionFix? coarseFix}) {
     breakBoundary();
     final trusted = _previous;
-    if (trusted == null || time - trusted.fix._time > _graceMs) {
+    // In a closed tunnel section a coarse fix may keep the timer alive, as
+    // long as it can still be on the route. It never moves a gate crossing.
+    final bridging = coarseFix != null && _enteredMs != null && _closedTunnels;
+    if (trusted == null ||
+        time - trusted.fix._time > (bridging ? _tunnelGapMs : _graceMs)) {
       reset();
       return;
     }
@@ -283,7 +293,7 @@ final class _Tracker {
         return;
       }
     }
-    _qualityInterrupted = true;
+    if (!bridging) _qualityInterrupted = true;
   }
 
   SectionReading _lost(String reason) {
@@ -320,7 +330,7 @@ final class _Tracker {
       }
       if (elapsed > _graceMs) {
         if (_qualityInterrupted ||
-            elapsed > _tunnelGapMs ||
+            elapsed > _gapLimitMs ||
             !section.unambiguous ||
             reason == 'weakProjection' ||
             !fix._hasSpeed ||
