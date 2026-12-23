@@ -100,8 +100,8 @@ Future<void> showLegalDocument(BuildContext context, LegalDocKind kind) async {
                 ],
                 Text(
                   t(
-                    'Zadnja posodobitev 22. decembra 2026',
-                    'Last updated 22 December 2026',
+                    'Zadnja posodobitev 23. decembra 2026',
+                    'Last updated 23 December 2026',
                   ),
                   style: TextStyle(fontSize: 12, color: glass.tert),
                 ),
@@ -127,8 +127,8 @@ List<({String heading, String body})> _privacySections(BuildContext context) {
         '2. On-Device Processing Only',
       ),
       body: t(
-        'TEMPO uporablja natančno lokacijo (GPS) samo za prikaz trenutne hitrosti, zaznavo vstopa in izstopa iz odseka ter izračun povprečne hitrosti. Vsi izračuni potekajo lokalno na telefonu. Ne zahtevamo uporabniškega računa, ne uporabljamo analitičnih sledilnikov in ne pošiljamo lokacijskih podatkov na strežnik.',
-        'TEMPO uses precise location (GPS) strictly to show current speed, detect section entry/exit portals, and compute average speed. All calculations stay on your phone. There is no user account, no analytics tracking, and no location data leaves your device.',
+        'TEMPO uporablja natančno lokacijo (GPS) samo za prikaz trenutne hitrosti, zaznavo vstopa in izstopa iz odseka, izračun povprečne hitrosti ter, če ga vklopiš, samodejni zagon vožnje. Vsi izračuni potekajo lokalno na telefonu. Ne zahtevamo uporabniškega računa, ne uporabljamo analitičnih sledilnikov in ne pošiljamo lokacijskih podatkov na strežnik.',
+        'TEMPO uses precise location (GPS) strictly to show current speed, detect section entry/exit portals, compute average speed and, if you turn it on, start a drive automatically. All calculations stay on your phone. There is no user account, no analytics tracking, and no location data leaves your device.',
       ),
     ),
     (
@@ -144,8 +144,8 @@ List<({String heading, String body})> _privacySections(BuildContext context) {
         '4. Notifications & Permissions',
       ),
       body: t(
-        'Ročna vožnja potrebuje natančno lokacijo z dostopom med uporabo. Ko jo zaženete, lahko merjenje teče tudi ob zaklenjenem zaslonu. Če v razvojni različici posebej vklopite samodejni preizkus, lahko Tempo ob zaznanem premiku za kratek čas preveri GPS v ozadju. Dovoljenje za lokalna obvestila je neobvezno. Dovoljenja lahko kadar koli spremenite v sistemskih nastavitvah.',
-        'Manual drives require precise location with while-in-use access. Once started, a drive can continue tracking while the screen is locked. If you opt into the automatic experiment in a development build, Tempo can briefly check GPS in the background when it detects movement. Local notifications are optional. You can change permissions in your device settings at any time.',
+        'Ročna vožnja potrebuje natančno lokacijo z dostopom med uporabo. Ko jo zaženete, lahko merjenje teče tudi ob zaklenjenem zaslonu. Samodejni zagon je privzeto izklopljen. Če ga vklopite, Tempo uporablja lokacijo v ozadju, tudi ko je aplikacija zaprta ali je ne uporabljate, da pred odsekom sekcijskega merjenja samodejno začne vožnjo. Lokacija ostane na telefonu. Izklopite ga lahko kadar koli. Dovoljenje za lokalna obvestila je neobvezno. Dovoljenja lahko kadar koli spremenite v sistemskih nastavitvah.',
+        'Manual drives require precise location with while-in-use access. Once started, a drive can continue tracking while the screen is locked. Automatic start is off by default. If you turn it on, Tempo uses location in the background, even when the app is closed or not in use, to start a drive automatically before an average-speed section. Location stays on your phone. You can turn it off at any time. Local notifications are optional. You can change permissions in your device settings at any time.',
       ),
     ),
     (

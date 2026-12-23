@@ -1,6 +1,6 @@
 Politika zasebnosti aplikacije Tempo
 
-Zadnja posodobitev 22. decembra 2026
+Zadnja posodobitev 23. decembra 2026
 
 1. Upravljavec
 
@@ -22,11 +22,13 @@ V zavihku Zgodovina se shranijo rezultati zaključenih meritev. Zapis vsebuje po
 
 Tempo zgodovine ne sinhronizira na strežnik. Nastavitve naprave lahko omogočajo, da sistemska varnostna kopija, na primer iCloud Backup, zajame tudi podatke aplikacije. Brisanje zgodovine v Tempu ne spremeni že ustvarjenih varnostnih kopij. Te upravljate v nastavitvah naprave.
 
-4. Obvestila in razvojne funkcije
+4. Obvestila in samodejni zagon
 
 Opozorila Tempa so neobvezna in se ustvarijo na napravi. Njihovo prikazovanje lahko spremenite v aplikaciji ali sistemskih nastavitvah.
 
-V razvojnih različicah lahko posebej omogočite samodejni preizkus lokacije v ozadju. S privolitvijo omogočite uporabo zaznave gibanja ali registracijo območja okoli mesta, kjer vozilo miruje. Ob zaznanem premiku lahko sistem sproži kratko preverjanje lokacije. Preizkus lahko izklopite v aplikaciji ali prekličete dovoljenje v nastavitvah naprave. Pravna podlaga je privolitev po členu 6(1)(a) GDPR. Preklic ne vpliva na zakonitost obdelave pred preklicem.
+Samodejni zagon je neobvezen in privzeto izklopljen. Če ga vklopite, Tempo uporablja lokacijo v ozadju, tudi ko je aplikacija zaprta ali je ne uporabljate, da pred odsekom sekcijskega merjenja samodejno začne vožnjo. Sistem aplikacijo prebudi, ko se približate območju pred odsekom ali ko zazna vožnjo oziroma premik. Aplikacija nato preveri lokacijo in vožnjo začne ali preverjanje konča. Da zazna odhod, pri sistemu registrira tudi območje okoli mesta, kjer vozilo miruje. V sistemu Android lahko uporabi še zaznavo gibanja. Lokacija ostane na telefonu.
+
+Samodejni zagon lahko kadar koli izklopite v aplikaciji ali prekličete dovoljenje v nastavitvah naprave. Pravna podlaga je privolitev po členu 6(1)(a) GDPR. Preklic ne vpliva na zakonitost obdelave pred preklicem.
 
 Razvojna različica lahko začasno prikaže tehnični dnevnik brez koordinat GPS. Dnevnik lahko sami kopirate v odložišče. Tempo ga ne pošilja samodejno.
 

@@ -16,17 +16,17 @@ Future<void> _discloseAutomatic(BuildContext context, Session s) async {
     context: context,
     builder: (ctx) => AlertDialog(
       scrollable: true,
-      title: Text(t('Samodejni preizkus', 'Automatic experiment')),
+      title: Text(t('Samodejni zagon', 'Automatic start')),
       content: Text(
         [
           t(
-            'Samodejni preizkus ob zaznanem premiku na kratko preveri GPS, tudi če aplikacija ni odprta. Po prisilnem zaprtju zaznava morda ne bo delovala. Preizkus lahko izklopiš v nastavitvah Tempo. Za ročno vožnjo zadostuje dostop med uporabo.',
-            'The automatic experiment briefly checks GPS when movement is detected, even if the app is closed. Detection may fail after force quit. You can turn off the experiment in Tempo settings. Manual drives need only while-in-use access.',
+            'Tempo uporablja lokacijo v ozadju, tudi ko je aplikacija zaprta ali je ne uporabljaš, da pred odsekom sekcijskega merjenja samodejno začne vožnjo. Lokacija ostane na telefonu. Izklopiš lahko kadarkoli.',
+            'Tempo uses location in the background, even when the app is closed or not in use, to start a drive automatically before an average-speed section. Location stays on your phone. You can turn this off at any time.',
           ),
           if (label != null)
             t(
-              'V nastavitvah izberi »$label« in ob vrnitvi ponovno vklopi preizkus. Gibanje je ločena izbira.',
-              'Choose “$label” in settings and enable the experiment again on return. Activity recognition is a separate choice.',
+              'V nastavitvah izberi »$label« in ob vrnitvi znova vklopi samodejni zagon. Gibanje je ločena izbira.',
+              'Choose “$label” in settings and turn on automatic start again on return. Activity recognition is a separate choice.',
             ),
         ].join('\n\n'),
       ),
@@ -66,6 +66,25 @@ class Settings extends StatelessWidget {
     final s = session;
     final a = s.access;
     final isSl = Localizations.localeOf(context).languageCode == 'sl';
+    // Why a chosen automatic start is not running.
+    final paused = !a.optedIn || a.automatic
+        ? null
+        : !a.precise
+        ? t(
+            'Ustavljen: natančna lokacija ni dovoljena.',
+            'Paused: precise location is off.',
+          )
+        : !a.background
+        ? t(
+            'Ustavljen: lokacija ni dovoljena vedno.',
+            'Paused: location is not allowed all the time.',
+          )
+        : a.values['backgroundRefresh'] == false
+        ? t(
+            'Ustavljen: osveževanje v ozadju je izklopljeno.',
+            'Paused: Background App Refresh is off.',
+          )
+        : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -158,54 +177,56 @@ class Settings extends StatelessWidget {
         ),
         const SizedBox(height: 20),
 
-        // Group 3: SAMODEJNI PREIZKUS (debug only)
-        if (internal) ...[
-          _GroupHeader(t('RAZVOJNO TESTIRANJE', 'DEBUG EXPERIMENT')),
-          _InsetGroup(
-            children: [
+        // Group 3: SAMODEJNI ZAGON
+        _GroupHeader(t('SAMODEJNI ZAGON', 'AUTOMATIC START')),
+        _InsetGroup(
+          children: [
+            _SettingsRow(
+              icon: LucideIcons.sparkles,
+              iconBg: glass.blue,
+              title: t('Samodejni zagon', 'Automatic start'),
+              subtitle: !a.supported
+                  ? t(
+                      'Na tej napravi ni na voljo.',
+                      'Unavailable on this device.',
+                    )
+                  : a.optedIn && !a.automatic && paused == null
+                  ? t('Registracija ni potrjena.', 'Registration unconfirmed.')
+                  : t(
+                      'Začne vožnjo pred odsekom brez dotika.',
+                      'Starts a drive before a section by itself.',
+                    ),
+              trailing: CupertinoSwitch(
+                value: a.optedIn,
+                activeTrackColor: safe.base,
+                onChanged: s.busy || (!a.supported && !a.optedIn)
+                    ? null
+                    : (v) => v
+                          ? _discloseAutomatic(context, s)
+                          : s.automatic(false),
+              ),
+            ),
+            if (paused != null)
               _SettingsRow(
-                icon: LucideIcons.sparkles,
-                iconBg: const Color(0xFF8E8E93),
-                title: t('Samodejni preizkus', 'Automatic experiment'),
-                subtitle: !a.supported
-                    ? t(
-                        'Na tej napravi ni na voljo.',
-                        'Unavailable on this device.',
-                      )
-                    : a.automatic
-                    ? t(
-                        'Sprožilec registriran. Zanesljivost še ni preverjena.',
-                        'Trigger registered. Reliability is unverified.',
-                      )
-                    : a.optedIn
-                    ? t(
-                        'Registracija ni potrjena.',
-                        'Registration unconfirmed.',
-                      )
-                    : t(
-                        'Preveri prebujanje GPS brez merjenja odseka.',
-                        'Test GPS wake-up without measuring a section.',
-                      ),
-                trailing: CupertinoSwitch(
-                  value: a.optedIn,
-                  activeTrackColor: safe.base,
-                  onChanged: s.busy || (!a.supported && !a.optedIn)
-                      ? null
-                      : (v) => v
-                            ? _discloseAutomatic(context, s)
-                            : s.automatic(false),
+                icon: LucideIcons.triangleAlert,
+                iconBg: warn.base,
+                title: paused,
+                onTap: s.busy ? null : s.openSettings,
+                trailing: Icon(
+                  LucideIcons.chevronRight,
+                  size: 16,
+                  color: glass.tert,
                 ),
               ),
-            ],
+          ],
+        ),
+        _GroupFooter(
+          t(
+            'Brez povezave se lahko zakasni, po prisilnem zaprtju aplikacije pa morda ne deluje. Način osredotočenosti lahko utiša obvestila.',
+            'It can be late offline and may not work after a force quit. Focus can silence alerts.',
           ),
-          _GroupFooter(
-            t(
-              'Brez povezave se sprožilec lahko zakasni. Način osredotočenosti lahko utiša obvestila.',
-              'Offline wake-ups may be delayed. Focus can silence alerts.',
-            ),
-          ),
-          const SizedBox(height: 20),
-        ],
+        ),
+        const SizedBox(height: 20),
 
         // Group 4: NAPRAVA IN POMOČ
         _GroupHeader(t('NAPRAVA IN POMOČ', 'DEVICE & HELP')),

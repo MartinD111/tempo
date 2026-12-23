@@ -647,6 +647,24 @@ class _PermissionsPage extends StatelessWidget {
                   color: glass.border,
                 ),
                 _InfoRow(
+                  icon: LucideIcons.sparkles,
+                  iconBg: const Color(0xFF5856D6),
+                  title: t(
+                    'Samodejni zagon (neobvezno)',
+                    'Automatic start (optional)',
+                  ),
+                  description: t(
+                    'Privzeto izklopljen. Če ga vklopiš v Nastavitvah, Tempo najprej razloži in nato prosi za lokacijo v ozadju.',
+                    'Off by default. If you turn it on in Settings, Tempo explains first and then asks for background location.',
+                  ),
+                ),
+                Divider(
+                  height: 0.5,
+                  thickness: 0.5,
+                  indent: 58,
+                  color: glass.border,
+                ),
+                _InfoRow(
                   icon: LucideIcons.smartphone,
                   iconBg: const Color(0xFF8E8E93),
                   title: t(

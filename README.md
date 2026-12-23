@@ -32,6 +32,6 @@ For a provisioned test phone use `flutter run -d <device-id>`. Keep the Mac conn
 - Settings switches language and theme. Alerts require a separate user action. Try speech only while parked. Focus, notification channels and calls can prevent delivery.
 - Debug only. Long-press **TEMPO** for the last 200 in-memory diagnostics. Copy exports a sanitized summary to the OS clipboard. Clear removes the event log. It does not erase existing clipboard copies.
 - To test a background warning, enable alerts, start a manual drive while parked and long-press **TEMPO**. Choose **DEMO · Test background warning** and switch apps or lock within 60 seconds. A fresh, non-replayed native event while hidden triggers a separate fictional replay and one labeled notification attempt. Inspect the log after returning. No measurements from this replay enter the live display.
-- Automatic wake experiments are debug-only. Use Settings while parked, grant precise access and explicitly opt in to background access. If Android opens Settings, grant access and deliberately enable again. There is no guarantee after force quit.
+- Automatic start is off by default. Turn it on in Settings while parked, grant precise access and then background (Always) access. If Android opens Settings, grant access and deliberately enable again. There is no guarantee after force quit, and it is not yet verified on the road.
 
 See the [design decisions](docs/architecture.md), [device matrix](docs/device-tests.md) and [review checklist](docs/store-review.md).

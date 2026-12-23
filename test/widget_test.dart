@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/cupertino.dart' show CupertinoSwitch;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -191,4 +192,95 @@ void main() {
       expect(port.stops, 1);
     },
   );
+
+  Future<void> openSettings(WidgetTester t) async {
+    t.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    t.view.physicalSize = const Size(414, 896);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(TempoApp(port: port, locale: const Locale('en')));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle();
+  }
+
+  Future<void> tapAutomaticStart(WidgetTester t) async {
+    final row = find
+        .ancestor(of: find.text('Automatic start'), matching: find.byType(Row))
+        .first;
+    final toggle = find.descendant(
+      of: row,
+      matching: find.byType(CupertinoSwitch),
+    );
+    await t.ensureVisible(toggle);
+    await t.tap(toggle);
+    await t.pumpAndSettle();
+  }
+
+  const disclosure =
+      'Tempo uses location in the background, even when the app is closed '
+      'or not in use, to start a drive automatically before an average-speed '
+      'section. Location stays on your phone. You can turn this off at any time.';
+
+  testWidgets('automatic start explains itself before any prompt', (t) async {
+    port.values['permission'] = 'granted';
+    await openSettings(t);
+    expect(find.text('DEBUG EXPERIMENT'), findsNothing);
+    await tapAutomaticStart(t);
+    expect(find.textContaining(disclosure), findsOneWidget);
+    expect(port.requests, isEmpty);
+    await t.tap(find.text('Continue'));
+    await t.pumpAndSettle();
+    expect(port.requests, ['requestBackground']);
+  });
+
+  testWidgets('declining automatic start leaves manual drives', (t) async {
+    port.values['permission'] = 'granted';
+    await openSettings(t);
+    await tapAutomaticStart(t);
+    await t.tap(find.text('Use manual mode'));
+    await t.pumpAndSettle();
+    expect(port.requests, isEmpty);
+    expect(port.values['automatic'], isNull);
+    await t.tap(find.byTooltip('Drive'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Start drive'));
+    await t.pumpAndSettle();
+    expect(port.starts, 1);
+  });
+
+  for (final (name, state, reason) in [
+    (
+      'without precise location',
+      {'permission': 'approximate'},
+      'Paused: precise location is off.',
+    ),
+    (
+      'without Always',
+      {'background': false},
+      'Paused: location is not allowed all the time.',
+    ),
+    (
+      'without Background App Refresh',
+      {'backgroundRefresh': false},
+      'Paused: Background App Refresh is off.',
+    ),
+  ]) {
+    testWidgets('automatic start $name says why it is paused', (t) async {
+      port.values.addAll({
+        'permission': 'granted',
+        'background': true,
+        'optedIn': true,
+        'automatic': false,
+        ...state,
+      });
+      await openSettings(t);
+      await t.ensureVisible(find.text(reason));
+      await t.tap(find.text(reason));
+      await t.pumpAndSettle();
+      expect(port.requests, ['openAppSettings']);
+    });
+  }
 }

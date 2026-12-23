@@ -508,8 +508,8 @@ class _DemoCard extends StatelessWidget {
     if (s.access.optedIn) {
       return Text(
         t(
-          'Za predstavitev v nastavitvah izklopi samodejni preizkus.',
-          'Turn off the automatic experiment in Settings before trying the demo.',
+          'Za predstavitev v nastavitvah izklopi samodejni zagon.',
+          'Turn off automatic start in Settings before trying the demo.',
         ),
       );
     }
