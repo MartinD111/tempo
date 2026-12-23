@@ -4,6 +4,8 @@
 
 **Goal:** While a drive runs, the car screen shows the section, its average, the limit and the current speed. The phone stays in the pocket.
 
+**Approved 2026-12-23** for Phases 1 to 3, with Phase 4 limited to the entitlement text and Phase 5 left out. The road test (Phase 0) is still open, so nothing merges into main until the founder confirms it. The company has a Google Play Console account and an Apple Developer account.
+
 **Principle:** Dart measures, the car only displays. No section logic in Swift or Kotlin. A car display that fails must never stop or change a drive.
 
 ## What the platforms allow (checked 2026-12-23)
@@ -15,7 +17,7 @@
 | Android Auto, internal | Car App Library | **"Unknown sources" does not cover Car App Library apps.** A real car needs an install through Play Internal App Sharing or an internal test track. The desktop head unit (DHU) works without Play. |
 | Android Auto, public | Play review | Tempo fits no category. POI is for finding places, IoT for connected devices, Navigation needs turn-by-turn directions. |
 
-These correct our earlier estimate on two points: Android Auto testing needs a Play Console account, and a Live Activity does not appear by itself on an automatic start.
+These correct our earlier estimate on two points: Android Auto testing in a car goes through Play Console, and a Live Activity does not appear by itself on an automatic start.
 
 Sources: [CarPlay App Programming Guide, 2026-10-13](https://developer.apple.com/carplay/documentation/CarPlay-App-Programming-Guide.pdf) · [Live Activities](https://developer.apple.com/documentation/activitykit/displaying-live-data-with-live-activities) · [LiveActivityIntent](https://developer.apple.com/documentation/appintents/liveactivityintent) · [Testing apps for cars](https://developer.android.com/training/cars/testing) · [Car app categories](https://developer.android.com/training/cars/apps/library/configure-manifest) · [PaneTemplate](https://developer.android.com/reference/androidx/car/app/model/PaneTemplate)
 
@@ -26,7 +28,7 @@ Sources: [CarPlay App Programming Guide, 2026-10-13](https://developer.apple.com
 | 0 | Measuring and the automatic stop confirmed on the road | Test drives |
 | 1 | One car snapshot from Dart | Phase 0 |
 | 2 | iPhone Live Activity | Phase 1, an iPhone on iOS 26 |
-| 3 | Android Auto for internal testers | Phase 1, Play Console account |
+| 3 | Android Auto for internal testers | Phase 1, Tempo app record in Play Console, release signing key |
 | 4 | Full CarPlay app | Apple's entitlement |
 | 5 | Decision on public Android Auto | Phase 3 |
 
@@ -82,7 +84,7 @@ Request the entitlement (Task 7) as soon as the plan is approved. It costs nothi
 - The car screen shows a drive but does not start one: Android starts a manual drive only with the app visible.
 - Test the screen with `app-testing`, then on the DHU, then in a car through Internal App Sharing.
 
-**Blocked by:** a Play Console account and a release signing key. The build uses the debug key today. The key is the founder's decision and must be backed up.
+The Play Console account exists. **Before the car test:** a Tempo app record in it and a release signing key, both to be confirmed by the founder. The build uses the debug key today. The key is the founder's decision and must be backed up.
 
 **Done when** a 20-minute drive with a section runs in the car without a template error.
 
