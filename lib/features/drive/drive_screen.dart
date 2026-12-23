@@ -47,7 +47,8 @@ class _DriveScreenState extends State<DriveScreen> {
         final limit = r.limitKmh;
         final over =
             limit != null &&
-            ((r.averageKmh ?? 0) > limit || (r.currentKmh ?? 0) > limit);
+            (roundKmh(r.averageKmh ?? 0) > limit ||
+                roundKmh(r.currentKmh ?? 0) > limit);
         final status = over
             ? SpeedStatus.over
             : switch (r.phase) {
@@ -331,10 +332,15 @@ class _Drive extends StatelessWidget {
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            t(
-                              'Čakanje na vstop v odsek A1/A2 ($activeSections aktivnih odsekov).',
-                              'Waiting for A1/A2 section entry ($activeSections active sections).',
-                            ),
+                            r.phase == SectionPhase.missedEntry
+                                ? t(
+                                    'Na odseku si: ${r.sectionName}. Začetek je zamujen, meritev se začne ob naslednjem vstopu.',
+                                    'You are on ${r.sectionName}. The entry was missed, so measuring starts at the next one.',
+                                  )
+                                : t(
+                                    'Čakanje na vstop v odsek ($activeSections aktivnih odsekov).',
+                                    'Waiting for a section entry ($activeSections active sections).',
+                                  ),
                             style: TextStyle(fontSize: 13, color: glass.sub),
                           ),
                         ),

@@ -6,6 +6,7 @@ import '../../core/widgets/automotive_badges.dart';
 import '../../core/widgets/glass_surface.dart';
 import '../../core/widgets/spring_press.dart';
 import '../../data/drive_history.dart';
+import '../../domain/section_engine.dart';
 import '../strings.dart';
 
 /// Local drive history screen backed by [DriveHistoryStore] (`SharedPreferences`).
@@ -389,7 +390,7 @@ class _HistoryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final glass = context.glass;
     final t = context.words;
-    final avgRounded = record.averageSpeedKmh.round();
+    final avgRounded = roundKmh(record.averageSpeedKmh);
     final ok = record.isWithinLimit;
     final sem = glass.semantic(ok ? SpeedStatus.safe : SpeedStatus.over);
 

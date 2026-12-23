@@ -1,3 +1,5 @@
+import '../../domain/section_engine.dart';
+
 /// Result of the smart pacing calculation for an active highway section.
 class PacingGuidance {
   const PacingGuidance({
@@ -48,8 +50,8 @@ abstract final class PacingCalculator {
     final minLegalSeconds = totalLengthMeters / limitMps;
     final remainingBudgetSeconds = minLegalSeconds - elapsedSeconds;
 
-    if (currentAverageKmh <= speedLimitKmh) {
-      final reserve = (speedLimitKmh - currentAverageKmh).round().clamp(0, 999);
+    if (roundKmh(currentAverageKmh) <= speedLimitKmh) {
+      final reserve = (speedLimitKmh - roundKmh(currentAverageKmh)).clamp(0, 999);
       return PacingGuidance(
         isOverLimit: false,
         isRecoverable: true,

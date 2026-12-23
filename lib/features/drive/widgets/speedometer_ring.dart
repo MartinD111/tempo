@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../domain/section_engine.dart';
 import '../../strings.dart';
 
 class SpeedometerRing extends StatelessWidget {
@@ -89,7 +90,9 @@ class SpeedometerRing extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  displaySpeedKmh?.round().toString() ?? '—',
+                  displaySpeedKmh == null
+                      ? '—'
+                      : '${roundKmh(displaySpeedKmh!)}',
                   style: AppTypography.heroNumber(heroColor),
                 ),
                 const SizedBox(height: 4),

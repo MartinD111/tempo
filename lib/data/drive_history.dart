@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../domain/section_engine.dart';
 
 /// A single completed average-speed section measurement stored locally on device.
 @immutable
@@ -30,7 +31,7 @@ class DriveHistoryRecord {
   final int durationSeconds;
   final DateTime completedAt;
 
-  bool get isWithinLimit => averageSpeedKmh.round() <= speedLimitKmh;
+  bool get isWithinLimit => roundKmh(averageSpeedKmh) <= speedLimitKmh;
 
   Map<String, Object?> toJson() => <String, Object?>{
     'id': id,

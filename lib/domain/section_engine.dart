@@ -124,7 +124,10 @@ final class SectionReading {
 }
 
 /// Added to every speed the app shows, stores or warns on.
-const speedOffsetKmh = 4.0;
+const speedOffsetKmh = 2.5;
+
+/// The whole number the driver sees: tenths up to .5 go down, .6 and up go up.
+int roundKmh(double kmh) => ((kmh * 10 + 1e-6).floor() + 4) ~/ 10;
 
 /// A standstill stays at zero, matching the display smoother's deadband.
 double _shown(double kmh, double offset) => kmh < 1.5 ? kmh : kmh + offset;
@@ -511,7 +514,7 @@ final class _Tracker {
     final highest = math.max(speed, average ?? 0);
     _warning =
         limit != null &&
-        _shown(highest, offsetKmh) > limit - (_warning ? 4 : 0);
+        roundKmh(_shown(highest, offsetKmh)) > limit - (_warning ? 4 : 0);
     return SectionReading(
       _warning ? SectionPhase.warning : SectionPhase.measuring,
       reason: _warning ? 'overLimit' : 'measuring',

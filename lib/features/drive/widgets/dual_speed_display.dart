@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/pacing_calculator.dart';
 import '../../../core/utils/slovenian_formatters.dart';
+import '../../../domain/section_engine.dart';
 import '../../strings.dart';
 import 'speedometer_ring.dart';
 
@@ -77,7 +78,7 @@ class DualSpeedDisplay extends StatelessWidget {
     final showOverLimitBanner = pacing != null && pacing.isOverLimit;
     final compactKmh = showsCurrent ? tripAverageKmh : displayedCurrent;
     final compactText = isActive
-        ? (compactKmh?.round().toString() ?? '—')
+        ? (compactKmh == null ? '—' : '${roundKmh(compactKmh)}')
         : '0';
     final compactLabel = showsCurrent
         ? t('POVPREČJE VOŽNJE', 'TRIP AVERAGE')

@@ -99,8 +99,8 @@ final class RunnerTests: XCTestCase {
 
   func testReadsEveryApproachRegionFromTheCatalog() throws {
     let regions = TempoApproaches.parse(try catalog())
-    XCTAssertEqual(regions.count, 8)
-    XCTAssertEqual(Set(regions.map(\.id)).count, 8)
+    XCTAssertEqual(regions.count, 10)
+    XCTAssertEqual(Set(regions.map(\.id)).count, 10)
     let near = try XCTUnwrap(regions.first { $0.id == "a1-logatec-vrhnika-lj/near" })
     XCTAssertEqual(near.center.latitude, 45.89926, accuracy: 1e-9)
     XCTAssertEqual(near.center.longitude, 14.25576, accuracy: 1e-9)

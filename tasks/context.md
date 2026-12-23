@@ -1,5 +1,7 @@
 # Tempo • MPC v5
-2026-12-23 (afternoon). At the founder's request every speed the app shows, stores or warns on is measured speed + 4 km/h (`speedOffsetKmh`, standstill stays 0). Catalog gained the internal test section `test-koper-markovec-planet` (Koper, 1.94 km, limit set to 50, manual start only, no wake regions). It begins down the street on purpose: the repo is public. 147 Flutter tests and analysis pass. Not driven yet.
+2026-12-23 (later). Added internal test section `test-ankaran-bolnica-center` (1.22 km, Ankaran bolnica stop to 40 m before the centre roundabout, one way, limit 50 assumed). It has wake regions, so automatic start applies to it: near radius 900 m around the entry, far 800 m at the Koper-side junction. A phone already inside a region when the drive begins gets no wake there. A drive started after the entry now names the section it is on. 149 Flutter tests, analysis, Kotlin tests and the release APK pass; Swift tests not rerun. Not driven yet.
+
+2026-12-23 (afternoon). At the founder's request every speed the app shows, stores or warns on is measured speed + 2.5 km/h (`speedOffsetKmh`, standstill stays 0), shown with `roundKmh`: tenths up to .5 round down, .6 and up round up. The founder is tuning these against the road. Catalog gained the internal test section `test-koper-markovec-planet` (Koper, 1.94 km, limit set to 50, manual start only, no wake regions). It begins down the street on purpose: the repo is public. 147 Flutter tests and analysis pass. Not driven yet.
 
 2026-12-23. Merged feature/auto-start-sections into main and pushed at the founder's request, so Martin can pull it. Plan docs/superpowers/plans/2026-12-23-auto-start-sections.md.
 

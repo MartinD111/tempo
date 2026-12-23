@@ -369,11 +369,11 @@ void main() {
       expect(s.log, isEmpty);
     },
   );
-  test('catalog ships four verified and one test directional geometries', () {
+  test('catalog ships four verified and two test directional geometries', () {
     final raw = File('assets/data/catalog.json').readAsStringSync();
     final sections = SectionCatalog.parse(raw);
     const paused = {'a2-grosuplje-visnja-gora-nm'};
-    expect(sections, hasLength(5));
+    expect(sections, hasLength(6));
     expect(
       sections.where((s) => !s.measurementEnabled).map((s) => s.id).toSet(),
       paused,
@@ -387,8 +387,11 @@ void main() {
         'a2-grosuplje-visnja-gora-nm',
       ]),
     );
-    const internalTest = 'test-koper-markovec-planet';
-    for (final s in sections.where((s) => s.id != internalTest)) {
+    const internalTests = {
+      'test-koper-markovec-planet',
+      'test-ankaran-bolnica-center',
+    };
+    for (final s in sections.where((s) => !internalTests.contains(s.id))) {
       expect(s.lengthMeters, greaterThan(4000));
       expect(s.limitKmh, anyOf(100.0, 130.0));
       expect(s.highway, anyOf('A1', 'A2'));
@@ -445,7 +448,7 @@ void main() {
 
     final rawSections = decoded['sections']! as List<Object?>;
     final verified = rawSections.cast<Map<String, Object?>>().where(
-      (s) => s['id'] != internalTest,
+      (s) => !internalTests.contains(s['id']),
     );
     for (final section in verified) {
       final approach = section['approach']! as Map<String, Object?>;
@@ -508,61 +511,74 @@ void main() {
     expect(manifest, isNot(contains('slovenia_sections.json')));
     expect(manifest, isNot(contains('assets/gpx/')));
   });
-  test('the internal Koper section measures with the shown offset', () {
-    final section = SectionCatalog.parse(
-      File('assets/data/catalog.json').readAsStringSync(),
-    ).firstWhere((s) => s.id == 'test-koper-markovec-planet');
-    expect(section.approach, isNull);
-    expect(section.measurementEnabled, isTrue);
-    final raw =
-        jsonDecode(File('assets/data/catalog.json').readAsStringSync())
-            as Map<String, Object?>;
-    final line =
-        (raw['sections']! as List<Object?>)
-                .cast<Map<String, Object?>>()
-                .firstWhere((s) => s['id'] == section.id)['polyline']!
-            as List<Object?>;
-    final points = [
-      for (final p in line) ((p! as List)[0] as num, (p as List)[1] as num),
-    ];
-    const perDegree = math.pi * 6371000 / 180;
-    const speed = 11.0;
-    final engine = SectionEngine([section], offsetKmh: speedOffsetKmh);
-    final readings = <SectionReading>[];
-    var offset = 0.0;
-    var next = 0.0;
-    for (var i = 1; i < points.length; i++) {
-      final a = points[i - 1];
-      final b = points[i];
-      final north = (b.$1 - a.$1) * perDegree;
-      final east = (b.$2 - a.$2) * perDegree * math.cos(a.$1 * math.pi / 180);
-      final length = math.sqrt(north * north + east * east);
-      while (next < offset + length) {
-        final f = (next - offset) / length;
-        final ms = (next / speed * 1000).round();
-        readings.add(
-          engine.add(
-            PositionFix(
-              latitude: a.$1 + f * (b.$1 - a.$1),
-              longitude: a.$2 + f * (b.$2 - a.$2),
-              speedMps: speed,
-              headingDeg: (math.atan2(east, north) * 180 / math.pi + 360) % 360,
-              accuracyMeters: 5,
-              timestampMs: 1000000 + ms,
-              receivedMs: 1000020 + ms,
-              monotonicMs: ms,
-            ),
-          ),
-        );
-        next += speed;
+  for (final (id, wakes) in [
+    ('test-koper-markovec-planet', false),
+    ('test-ankaran-bolnica-center', true),
+  ]) {
+    test('$id measures one way with the shown offset', () {
+      final section = SectionCatalog.parse(
+        File('assets/data/catalog.json').readAsStringSync(),
+      ).firstWhere((s) => s.id == id);
+      expect(section.approach != null, wakes);
+      expect(section.measurementEnabled, isTrue);
+      final raw =
+          jsonDecode(File('assets/data/catalog.json').readAsStringSync())
+              as Map<String, Object?>;
+      final line =
+          (raw['sections']! as List<Object?>)
+                  .cast<Map<String, Object?>>()
+                  .firstWhere((s) => s['id'] == section.id)['polyline']!
+              as List<Object?>;
+      final points = [
+        for (final p in line) ((p! as List)[0] as num, (p as List)[1] as num),
+      ];
+      const perDegree = math.pi * 6371000 / 180;
+      const speed = 11.0;
+      final engine = SectionEngine([section], offsetKmh: speedOffsetKmh);
+      final readings = <SectionReading>[];
+      final gate = ApproachGate([?section.approach]);
+      var startedBeforeEntry = false;
+      var offset = 0.0;
+      var next = 0.0;
+      for (var i = 1; i < points.length; i++) {
+        final a = points[i - 1];
+        final b = points[i];
+        final north = (b.$1 - a.$1) * perDegree;
+        final east = (b.$2 - a.$2) * perDegree * math.cos(a.$1 * math.pi / 180);
+        final length = math.sqrt(north * north + east * east);
+        while (next < offset + length) {
+          final f = (next - offset) / length;
+          final ms = (next / speed * 1000).round();
+          final fix = PositionFix(
+            latitude: a.$1 + f * (b.$1 - a.$1),
+            longitude: a.$2 + f * (b.$2 - a.$2),
+            speedMps: speed,
+            headingDeg: (math.atan2(east, north) * 180 / math.pi + 360) % 360,
+            accuracyMeters: 5,
+            timestampMs: 1000000 + ms,
+            receivedMs: 1000020 + ms,
+            monotonicMs: ms,
+          );
+          if (wakes &&
+              gate.add(fix).decision == ApproachDecision.start &&
+              !readings.any((r) => r.alert == 'enter')) {
+            startedBeforeEntry = true;
+          }
+          readings.add(engine.add(fix));
+          next += speed;
+        }
+        offset += length;
       }
-      offset += length;
-    }
-    final done = readings.singleWhere((r) => r.phase == SectionPhase.completed);
-    expect(done.currentKmh, closeTo(speed * 3.6 + 4, .01));
-    expect(done.averageKmh, closeTo(speed * 3.6 + 4, 1.5));
-    expect(readings.where((r) => r.alert == 'enter'), hasLength(1));
-  });
+      final done = readings.singleWhere(
+        (r) => r.phase == SectionPhase.completed,
+      );
+      expect(done.currentKmh, closeTo(speed * 3.6 + 2.5, .01));
+      expect(done.averageKmh, closeTo(speed * 3.6 + 2.5, 1.5));
+      expect(readings.where((r) => r.alert == 'enter'), hasLength(1));
+      expect(done.sectionName, section.name);
+      expect(startedBeforeEntry, wakes);
+    });
+  }
   test('the offset warns on the shown speed and leaves a standstill', () {
     SectionReading read(double speedMps) =>
         SectionEngine(const [], offsetKmh: speedOffsetKmh).add(
@@ -577,7 +593,17 @@ void main() {
           ),
         );
     expect(read(0).currentKmh, 0);
-    expect(read(20).currentKmh, 76);
+    expect(read(20).currentKmh, 74.5);
+  });
+  test('shown speeds round down to .5 and up from .6', () {
+    expect([50.1, 50.5, 50.59, 50.6, 50.9, 74.5].map(roundKmh), [
+      50,
+      50,
+      50,
+      51,
+      51,
+      74,
+    ]);
   });
   test('a catalog approach is optional but never half read', () {
     final raw = File('assets/data/catalog.json').readAsStringSync();

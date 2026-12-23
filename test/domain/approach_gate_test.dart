@@ -146,12 +146,12 @@ void main() {
     );
   });
 
-  test('all four catalog approaches start before the target', () {
+  test('every catalog approach start before the target', () {
     final sections = SectionCatalog.parse(
       File('assets/data/catalog.json').readAsStringSync(),
     );
     final targets = [for (final s in sections) ?s.approach];
-    expect(targets, hasLength(4));
+    expect(targets, hasLength(5));
     for (final approach in targets) {
       final gate = ApproachGate(targets);
       final heading = approach.headingDeg * pi / 180;
