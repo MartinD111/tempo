@@ -3,9 +3,9 @@
 
 Automatic start is implemented on both platforms, off by default, in every build. Catalog approach regions wake native capture, one shared Flutter engine runs without a screen, and Dart decides whether the wake becomes a drive. Podmilj – Ločica is enabled. Grosuplje – Višnja Gora toward Novo mesto stays off until both portals have evidence.
 
-The whole-branch review ran and its six important findings are fixed: jammed portal crossings, the 60-minute wait, iOS registrations through Low Power Mode, Android retry after location is switched off, the 3-minute limit without a usable fix, and a waiting wake no longer taking over the app.
+The whole-branch review ran and its seven important findings are fixed: the timer lost on the first imperfect fix out of a tunnel, jammed portal crossings, the 60-minute wait, iOS registrations through Low Power Mode, Android retry after location is switched off, the 3-minute limit without a usable fix, and a waiting wake no longer taking over the app.
 
-Verified on the Mac: 141 Flutter tests, analysis clean, 8 Kotlin tests, 10 Swift tests on macOS, iOS test target compiled, release APK and unsigned iOS release build. Nothing has run on a phone.
+Verified on the Mac: 145 Flutter tests, analysis clean, 9 Kotlin tests, 11 Swift tests on macOS, iOS test target compiled, release APK and unsigned iOS release build. Nothing has run on a phone.
 
 Next: the parked device checks and road passes in docs/device-tests.md, then the A2 portals.
 

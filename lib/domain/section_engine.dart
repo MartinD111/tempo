@@ -281,8 +281,11 @@ final class _Tracker {
     if (coarseFix != null) {
       final elapsedSeconds = (time - trusted.fix._time) / 1000;
       final accuracy = trusted.fix.accuracyMeters;
+      // In a closed tunnel a coarse course is noise and the road cannot be
+      // left, so only the position has to fit.
       if (!section._canFollow(
         coarseFix,
+        courseMatters: !bridging,
         fromMeters: trusted.meters - math.max(5, accuracy),
         toMeters:
             trusted.meters +
@@ -303,6 +306,17 @@ final class _Tracker {
 
   SectionReading? add(PositionFix fix) {
     final entered = _enteredMs != null;
+    // The first fixes out of a tunnel often lack a speed or a course. They say
+    // nothing either way, so on a closed road wait for a complete one.
+    final incomplete = !fix._hasSpeed || (fix.speedMps > 0 && !fix._hasHeading);
+    if (entered && _closedTunnels && incomplete) {
+      degrade(fix._time, coarseFix: fix);
+      return SectionReading(
+        SectionPhase.degraded,
+        reason: fix._hasSpeed ? 'heading' : 'speed',
+        currentKmh: fix._hasSpeed ? fix.speedMps * 3.6 : null,
+      );
+    }
     final (meters: distance, reason: reason) = section._project(
       fix,
       allowInteriorMatch: entered,

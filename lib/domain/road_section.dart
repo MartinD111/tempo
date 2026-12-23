@@ -164,6 +164,7 @@ final class RoadSection {
     PositionFix fix, {
     required double fromMeters,
     required double toMeters,
+    required bool courseMatters,
   }) {
     final fromOffset = _entryMeters + fromMeters / _scale;
     final toOffset = _entryMeters + toMeters / _scale;
@@ -174,7 +175,8 @@ final class RoadSection {
       final low = math.max(0.0, (fromOffset - leg.offset) / length);
       final high = math.min(1.0, (toOffset - leg.offset) / length);
       if (low > high ||
-          (fix._hasSpeed &&
+          (courseMatters &&
+              fix._hasSpeed &&
               fix.speedMps > 0 &&
               fix._hasHeading &&
               !leg.alignsWith(fix.headingDeg))) {

@@ -474,6 +474,37 @@ void main() {
       expect(finish(e, 40, 4000).phase, isNot(SectionPhase.completed));
     });
 
+    for (final (label, speed, heading) in [
+      ('speed', -1.0, 90.0),
+      ('course', 20.0, -1.0),
+    ]) {
+      test('a first fix out of a tunnel without $label keeps the timer', () {
+        final e = tunnel(length: 8000);
+        enter(e);
+        final odd = e.add(fix(2990, 150, speed: speed, heading: heading));
+        expect(odd.averageKmh, isNull);
+        final result = finish(e, 151, 8000);
+        expect(result.phase, SectionPhase.completed);
+        expect(result.averageKmh, closeTo(72, 0.1));
+      });
+    }
+
+    test('an incomplete fix off the route cancels', () {
+      final e = tunnel(length: 8000);
+      enter(e);
+      e.add(fix(2990, 150, y: 500, heading: -1));
+      expect(finish(e, 151, 8000).phase, isNot(SectionPhase.completed));
+    });
+
+    test('a coarse fix with a wrong course keeps the timer', () {
+      final e = tunnel(length: 4000);
+      enter(e);
+      e.add(fix(1990, 100, accuracy: 60, heading: 200));
+      final result = finish(e, 101, 4000);
+      expect(result.phase, SectionPhase.completed);
+      expect(result.averageKmh, closeTo(72, 0.1));
+    });
+
     test('a tunnel that can be left keeps the strict rules', () {
       final e = tunnel(length: 4000, closed: false);
       enter(e);
