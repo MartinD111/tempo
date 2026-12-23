@@ -29,6 +29,10 @@ A passenger operates the phone. Never speed for a test. Record no coordinates.
 - Turn on Settings → Automatic start. The disclosure comes before any system prompt. Declining leaves manual drives working.
 - Remove Always or Precise location (and on iOS Background App Refresh). Settings says why it is paused; restoring it re-arms without opting in again.
 - After a reboot and first unlock the triggers come back without opening the app (Android), or on the next wake (iOS).
+- On the iPhone turn Low Power Mode on and off again, and Location Services off and on, without opening Tempo in between. The next approach still wakes it.
+- On Android, with activity recognition denied, switch location off and on without opening Tempo. Within about 15 minutes the regions are registered again.
+- Let a wake happen indoors or in a garage. GPS stops after about 3 minutes.
+- While a wake is waiting, Settings and the manual start stay usable.
 - On the iPhone run the `RunnerTests` target.
 
 **Then on the road, per section and platform**
@@ -41,7 +45,7 @@ Three passes each, app closed for over an hour and phone locked.
 | A1 Logatec – Vrhnika | | | | | | | |
 | A2 Brod – Vodice | | | | | | | |
 
-Also: the opposite direction, joining at the last on-ramp, a trip with no section, after reboot, Low Power Mode, and one full day of battery use. Watch city driving near Ljubljana: each significant movement within 16 km of an entrance can start a short GPS check.
+Also: a jam through a portal, a locked iPhone through a tunnel (compare the average with an independent clock), the opposite direction, joining at the last on-ramp, a trip with no section, after reboot, Low Power Mode, and one full day of battery use. Watch city driving near Ljubljana: each significant movement within 16 km of an entrance can start a short GPS check.
 
 Accept when the drive starts before the portal in at least 11 of 12 passes per platform and never in the opposite direction. On late wakes change only the region radii in `assets/data/catalog.json`, then repeat. Until then the app and store text must not promise reliability.
 
