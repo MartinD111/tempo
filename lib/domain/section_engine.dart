@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+part 'approach_gate.dart';
 part 'demo_route.dart';
 part 'road_section.dart';
 part 'section_catalog.dart';
