@@ -179,4 +179,62 @@ void main() {
       expect(started?.sectionId, approach.sectionId);
     }
   });
+
+  group('the end of an automatic drive', () {
+    // A short section on the equator, crossed eastward from 0 to 100 m.
+    RoadSection section({bool measured = true}) => RoadSection(
+      id: 'short',
+      polyline: const [
+        GeoPoint(0, -200 * degreesPerMeter),
+        GeoPoint(0, 3000 * degreesPerMeter),
+      ],
+      entry: const Gate(
+        GeoPoint(-10 * degreesPerMeter, 0),
+        GeoPoint(10 * degreesPerMeter, 0),
+      ),
+      exit: const Gate(
+        GeoPoint(-10 * degreesPerMeter, 100 * degreesPerMeter),
+        GeoPoint(10 * degreesPerMeter, 100 * degreesPerMeter),
+      ),
+      lengthMeters: 100,
+      measurementEnabled: measured,
+    );
+
+    test('comes 60 s after the section is completed', () {
+      final end = AutoDriveEnd(section: section());
+      expect(end.add(at(0, 0), SectionPhase.measuring), isNull);
+      expect(end.add(at(1, 100), SectionPhase.completed), isNull);
+      expect(end.add(at(60, 2000), SectionPhase.idle), isNull);
+      expect(end.add(at(61, 2030), SectionPhase.idle), 'completed');
+    });
+
+    test('comes after 300 s with no section in sight', () {
+      final end = AutoDriveEnd();
+      expect(end.add(at(0, 0), SectionPhase.approaching), isNull);
+      expect(end.add(at(299, 0), SectionPhase.idle), isNull);
+      expect(end.add(at(300, 0), SectionPhase.missedEntry), 'idle');
+    });
+
+    test('never comes from unreliable GPS inside a tunnel', () {
+      final end = AutoDriveEnd(section: section());
+      expect(end.add(at(0, 0), SectionPhase.measuring), isNull);
+      expect(end.add(at(900, 50), SectionPhase.degraded), isNull);
+      expect(end.add(at(901, 60), SectionPhase.measuring), isNull);
+    });
+
+    test('of an unmeasured section comes 1 km past its exit', () {
+      final end = AutoDriveEnd(section: section(measured: false));
+      expect(end.add(at(0, -200), SectionPhase.idle), isNull);
+      expect(end.add(at(1, 100), SectionPhase.idle), isNull);
+      expect(end.add(at(2, 1090), SectionPhase.idle), isNull);
+      expect(end.add(at(3, 1120), SectionPhase.idle), 'passed');
+    });
+
+    test('of an unmeasured section comes after 15 min without its exit', () {
+      final end = AutoDriveEnd(section: section(measured: false));
+      expect(end.add(at(0, -2000), SectionPhase.idle), isNull);
+      expect(end.add(at(899, -2000), SectionPhase.idle), isNull);
+      expect(end.add(at(900, -2000), SectionPhase.idle), 'timeout');
+    });
+  });
 }

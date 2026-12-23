@@ -1,0 +1,304 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sekcijsko_merjenje/main.dart';
+import 'package:sekcijsko_merjenje/tracking/session.dart';
+import 'package:sekcijsko_merjenje/tracking/tracking_port.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fake_tracking_port.dart';
+
+typedef Step = ({double lat, double lon, double heading});
+
+const _perDegree = math.pi * 6371000 / 180;
+
+/// One point per second along a catalog section, with road before and after it.
+List<Step> road(
+  String sectionId, {
+  double before = 2000,
+  double after = 3500,
+  double speed = 35,
+}) {
+  final catalog =
+      jsonDecode(File('assets/data/catalog.json').readAsStringSync())
+          as Map<String, Object?>;
+  final section = (catalog['sections']! as List<Object?>)
+      .cast<Map<String, Object?>>()
+      .firstWhere((s) => s['id'] == sectionId);
+  final line = [
+    for (final p in section['polyline']! as List<Object?>)
+      (lat: (p! as List)[0] as num, lon: (p as List)[1] as num),
+  ];
+  ({num lat, num lon}) extend(
+    ({num lat, num lon}) from,
+    ({num lat, num lon}) towards,
+    double meters,
+  ) {
+    final scale = math.cos(from.lat * math.pi / 180);
+    final north = (from.lat - towards.lat) * _perDegree;
+    final east = (from.lon - towards.lon) * _perDegree * scale;
+    final length = math.sqrt(north * north + east * east);
+    return (
+      lat: from.lat + north / length * meters / _perDegree,
+      lon: from.lon + east / length * meters / _perDegree / scale,
+    );
+  }
+
+  final points = [
+    extend(line.first, line[1], before),
+    ...line,
+    extend(line.last, line[line.length - 2], after),
+  ];
+  final steps = <Step>[];
+  var offset = 0.0;
+  var next = 0.0;
+  for (var i = 1; i < points.length; i++) {
+    final a = points[i - 1];
+    final b = points[i];
+    final north = (b.lat - a.lat) * _perDegree;
+    final east = (b.lon - a.lon) * _perDegree * math.cos(a.lat * math.pi / 180);
+    final length = math.sqrt(north * north + east * east);
+    final heading = (math.atan2(east, north) * 180 / math.pi + 360) % 360;
+    while (next < offset + length) {
+      final f = (next - offset) / length;
+      steps.add((
+        lat: a.lat + f * (b.lat - a.lat),
+        lon: a.lon + f * (b.lon - a.lon),
+        heading: heading,
+      ));
+      next += speed;
+    }
+    offset += length;
+  }
+  return steps;
+}
+
+TrackingEvent event(
+  int sequence,
+  Step step,
+  int ms, {
+  String session = 'local',
+  double speed = 35,
+}) => TrackingEvent.decode({
+  'version': 1,
+  'kind': 'fix',
+  'source': 'automatic',
+  'sessionId': session,
+  'sequence': sequence,
+  'timestampMs': ms,
+  'receivedMs': ms,
+  'monotonicMs': ms,
+  'latitude': step.lat,
+  'longitude': step.lon,
+  'accuracyMeters': 4,
+  'speedMps': speed,
+  'headingDeg': step.heading,
+});
+
+/// About 500 m before the Logatec entry, on the way to Ljubljana.
+const Step nearLogatec = (lat: 45.9082, lon: 14.2579, heading: 25);
+const Step nowhere = (lat: 46.5, lon: 14.0, heading: 90);
+
+class _WakingPort extends FakeTrackingPort {
+  bool sent = false;
+  @override
+  Future<List<TrackingEvent>> recover(int after) async {
+    if (!sent) {
+      sent = true;
+      controller.add(
+        event(1, nearLogatec, DateTime.now().millisecondsSinceEpoch),
+      );
+    }
+    return super.recover(after);
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late FakeTrackingPort port;
+  late Session s;
+  var now = 1700000000000;
+  var sequence = 0;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    sequence = 0;
+    port = FakeTrackingPort();
+    port.values.addAll({
+      'permission': 'granted',
+      'notifications': true,
+      'background': true,
+    });
+    s = Session(port, clock: () => now);
+    await s.init();
+    s.alerts = true;
+  });
+  tearDown(() async {
+    s.dispose();
+    await port.controller.close();
+  });
+
+  Future<void> drive(
+    Iterable<Step> steps, {
+    String session = 'local',
+    bool Function()? until,
+  }) async {
+    for (final step in steps) {
+      if (until?.call() ?? false) return;
+      now += 1000;
+      port.controller.add(event(++sequence, step, now, session: session));
+      await Future<void>.delayed(Duration.zero);
+    }
+  }
+
+  Future<void> wake({String session = 'local'}) async {
+    port.wake(sessionId: session);
+    await s.refresh();
+  }
+
+  test('a wake near a portal becomes a drive, measures it and ends', () async {
+    await wake();
+    await drive(road('a1-logatec-vrhnika-lj'));
+    expect(port.promoted, ['Logatec – Vrhnika']);
+    expect(port.alerts, ['autoStart', 'enter', 'exit']);
+    expect(s.history.records, hasLength(1));
+    expect(s.history.records.single.averageSpeedKmh, closeTo(126, 3));
+    expect(port.ended, ['completed']);
+    expect(s.active, isFalse);
+    expect(s.issue, isNull);
+  });
+
+  test('stop during an automatic drive keeps opt-in', () async {
+    await wake();
+    await drive(
+      road('a1-logatec-vrhnika-lj'),
+      until: () => port.promoted.isNotEmpty,
+    );
+    expect(s.automaticDrive, isTrue);
+    await s.stop();
+    expect(port.ended, ['user']);
+    expect(port.stops, 0);
+    expect(port.values['automatic'], isTrue);
+    expect(s.active, isFalse);
+  });
+
+  test('stop while still waiting ends only this wake', () async {
+    await wake();
+    await s.stop();
+    expect(port.ended, ['user']);
+    expect(port.values['automatic'], isTrue);
+  });
+
+  test('losing Always keeps opt-in and shows the background issue', () async {
+    port.values.addAll({'optedIn': true, 'automatic': true});
+    port.values['background'] = false;
+    await s.refresh();
+    expect(s.issue, Issue.background);
+    expect(port.values['automatic'], isTrue);
+    port.values['background'] = true;
+    await s.refresh();
+    expect(s.issue, isNull);
+  });
+
+  test('replayed fixes can promote but send no late alert', () async {
+    now += 1000;
+    port.queue.add(event(1, nearLogatec, now, session: 'wake'));
+    sequence = 1;
+    await wake(session: 'wake');
+    await Future<void>.delayed(Duration.zero);
+    expect(port.promoted, ['Logatec – Vrhnika']);
+    expect(port.alerts, isEmpty);
+    await drive([nearLogatec], session: 'wake');
+    expect(port.alerts, ['autoStart']);
+  });
+
+  test('the paused A2 section starts a drive without an average', () async {
+    await wake();
+    var averages = 0;
+    s.addListener(() {
+      if (s.reading.averageKmh != null) averages++;
+    });
+    await drive(road('a2-grosuplje-visnja-gora-nm', before: 2500));
+    expect(port.promoted, ['Grosuplje – Višnja Gora']);
+    expect(port.alerts, ['autoStart']);
+    expect(averages, 0);
+    expect(s.history.records, isEmpty);
+    expect(port.ended, ['passed']);
+  });
+
+  test('a manual drive is never ended by the gate', () async {
+    await s.manual();
+    await drive(List.filled(400, nowhere));
+    expect(port.promoted, isEmpty);
+    expect(port.ended, isEmpty);
+    expect(s.running, isTrue);
+  });
+
+  test('a wake that leads nowhere is ended', () async {
+    await wake();
+    await drive([nowhere]);
+    expect(port.ended, ['far']);
+    expect(port.promoted, isEmpty);
+    expect(s.active, isFalse);
+  });
+
+  test('a refused promotion ends the wake without an alert', () async {
+    port.refusePromotion = true;
+    await wake();
+    await drive([nearLogatec]);
+    expect(port.ended, ['failed']);
+    expect(port.alerts, isEmpty);
+  });
+
+  test('a drive adopted after a restart still ends by itself', () async {
+    port.values.addAll({'mode': 'automatic', 'running': true});
+    await s.refresh();
+    await drive(List.filled(302, nowhere));
+    expect(port.ended, ['idle']);
+  });
+
+  Future<void> pumpApp(WidgetTester t, TrackingPort app) async {
+    t.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    t.view.physicalSize = const Size(414, 896);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(TempoApp(port: app, locale: const Locale('en')));
+    await t.pumpAndSettle();
+  }
+
+  testWidgets('a wake during startup still alerts', (t) async {
+    SharedPreferences.setMockInitialValues({
+      'pref_onboarding_done': true,
+      'tempoAlerts': true,
+    });
+    final waking = _WakingPort();
+    addTearDown(waking.controller.close);
+    waking.values.addAll({'permission': 'granted', 'notifications': true});
+    waking.wake();
+    await pumpApp(t, waking);
+    expect(waking.promoted, ['Logatec – Vrhnika']);
+    expect(waking.alerts, ['autoStart']);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('an automatic drive is labelled as one', (t) async {
+    SharedPreferences.setMockInitialValues({'pref_onboarding_done': true});
+    final running = FakeTrackingPort();
+    addTearDown(running.controller.close);
+    running.values.addAll({
+      'permission': 'granted',
+      'mode': 'automatic',
+      'running': true,
+    });
+    await pumpApp(t, running);
+    expect(find.text('Automatic drive'), findsOneWidget);
+    expect(find.text('Stop drive'), findsOneWidget);
+    expect(find.text('Manual drive'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+}

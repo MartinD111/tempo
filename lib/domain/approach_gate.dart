@@ -102,3 +102,59 @@ final class ApproachGate {
     return math.sqrt(north * north + east * east);
   }
 }
+
+/// Decides when a drive that started by itself is over.
+final class AutoDriveEnd {
+  AutoDriveEnd({this.section});
+
+  static const _afterResultMs = 60000;
+  static const _idleMs = 300000;
+  static const _unmeasuredMs = 900000;
+  static const _atExitMeters = 200.0;
+  static const _pastExitMeters = 1000.0;
+
+  /// The section that started the drive. Unknown for an adopted drive.
+  final RoadSection? section;
+  int? _startedAt;
+  int? _engagedAt;
+  int? _completedAt;
+  bool _atExit = false;
+
+  /// Why the drive is over, or null while it goes on.
+  String? add(PositionFix fix, SectionPhase phase) {
+    final now = fix._time;
+    final started = _startedAt ??= now;
+    _engagedAt ??= now;
+    if (phase == SectionPhase.approaching ||
+        phase == SectionPhase.measuring ||
+        phase == SectionPhase.warning) {
+      _engagedAt = now;
+      _completedAt = null;
+    } else if (phase == SectionPhase.completed) {
+      _completedAt ??= now;
+    }
+
+    final completed = _completedAt;
+    if (completed != null) {
+      return now - completed >= _afterResultMs ? 'completed' : null;
+    }
+
+    final unmeasured = section;
+    if (unmeasured != null && !unmeasured.measurementEnabled) {
+      // No reading says where the car is, so the exit position has to.
+      final exit = GeoPoint(
+        (unmeasured.exit.a.latitude + unmeasured.exit.b.latitude) / 2,
+        (unmeasured.exit.a.longitude + unmeasured.exit.b.longitude) / 2,
+      );
+      final distance = ApproachGate._meters(fix._point, exit);
+      if (distance <= _atExitMeters) _atExit = true;
+      if (_atExit && distance > _pastExitMeters) return 'passed';
+      return now - started >= _unmeasuredMs ? 'timeout' : null;
+    }
+
+    // Unreliable GPS, as in a tunnel, is no evidence that the drive is over.
+    final trusted =
+        phase == SectionPhase.idle || phase == SectionPhase.missedEntry;
+    return trusted && now - _engagedAt! >= _idleMs ? 'idle' : null;
+  }
+}

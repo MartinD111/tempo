@@ -26,9 +26,11 @@ enum Issue {
 }
 
 class Session extends ChangeNotifier {
-  Session(this.port, {DriveHistoryStore? history})
-    : history = history ?? DriveHistoryStore();
+  Session(this.port, {DriveHistoryStore? history, int Function()? clock})
+    : history = history ?? DriveHistoryStore(),
+      _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch);
   final TrackingPort port;
+  final int Function() _clock;
   final DriveHistoryStore history;
   List<RoadSection> catalog = const [];
   final SpeedSmoother _smoother = SpeedSmoother();
@@ -43,6 +45,7 @@ class Session extends ChangeNotifier {
   bool busy = false, demo = false, ended = false, alerts = false, sl = true;
   bool get running => access.running;
   bool get active => demo || running || access.validating;
+  bool get automaticDrive => access.mode == 'automatic';
   bool _closed = false;
   bool _refreshPending = false;
   bool visible = true, hidden = false;
@@ -99,6 +102,11 @@ class Session extends ChangeNotifier {
   Timer? _timer;
   SectionEngine _engine = SectionEngine(const []);
   SectionReading reading = const SectionReading(SectionPhase.idle);
+
+  ApproachGate? _gate; // Set while a wake is still waiting to become a drive.
+  AutoDriveEnd? _autoEnd;
+  RoadSection? _announce; // A started drive the driver has not heard about.
+  bool _decided = false, _ending = false;
 
   void _changed() {
     if (!_closed) notifyListeners();
@@ -179,14 +187,25 @@ class Session extends ChangeNotifier {
     }
     await _run(() async {
       final wasRunning = running;
+      final wasAutomatic = automaticDrive;
       final previousPermission = access.permission;
       final previousIssue = _permissionIssue;
       await _sync();
       if (wasRunning && !running) {
-        issue = access.precise ? Issue.stopped : _permissionIssue;
+        issue = !access.precise
+            ? _permissionIssue
+            : wasAutomatic
+            ? null // An automatic drive ending on its own is not a fault.
+            : Issue.stopped;
       } else if (access.permission != previousPermission &&
           (issue == previousIssue || issue == Issue.locationTimeout)) {
         issue = access.precise ? null : _permissionIssue;
+      }
+      // Automatic start stays chosen while it waits for background access.
+      if (access.optedIn && access.precise && !access.background) {
+        issue = Issue.background;
+      } else if (issue == Issue.background && access.background) {
+        issue = null;
       }
     }, clearIssue: false);
   }
@@ -200,13 +219,12 @@ class Session extends ChangeNotifier {
   Future<void> _sync() async {
     access = await port.snapshot();
     if (_closed) return;
-    if (access.optedIn &&
-        (!access.precise || !access.background || !internal)) {
-      await port.setAutomaticMonitoring(false);
-      access = await port.snapshot();
-    }
     if (access.running && !access.precise) {
-      await port.stopManualDrive();
+      if (automaticDrive) {
+        await port.endAutomatic('permission');
+      } else {
+        await port.stopManualDrive();
+      }
       access = await port.snapshot();
     }
     _record(
@@ -221,6 +239,10 @@ class Session extends ChangeNotifier {
       _id = access.sessionId;
       _watch();
     }
+    if (access.validating && !_decided) {
+      _gate ??= ApproachGate([for (final s in catalog) ?s.approach]);
+    }
+    if (automaticDrive) _autoEnd ??= AutoDriveEnd();
     for (final e in await port.recover(_last)) {
       _event(e, replayed: true);
     }
@@ -233,6 +255,11 @@ class Session extends ChangeNotifier {
     _id = '';
     demo = false;
     ended = false;
+    _gate = null;
+    _autoEnd = null;
+    _announce = null;
+    _decided = false;
+    _ending = false;
     _smoother.reset();
     _tripSpeed.reset();
     _engine = SectionEngine(catalog);
@@ -306,7 +333,7 @@ class Session extends ChangeNotifier {
   });
   Future<void> automatic(bool enabled) => _run(() async {
     if (enabled) {
-      if (!internal || active || !access.supported || !await _precise()) return;
+      if (active || !access.supported || !await _precise()) return;
       if (!access.background) {
         await port.request('requestBackground');
         access = await port.snapshot();
@@ -328,8 +355,11 @@ class Session extends ChangeNotifier {
       _reset();
       return;
     }
-    if (access.validating) await port.setAutomaticMonitoring(false);
-    if (running) await port.stopManualDrive();
+    if (access.validating || automaticDrive) {
+      await port.endAutomatic('user');
+    } else if (running) {
+      await port.stopManualDrive();
+    }
     await _sync();
     if (active) issue = Issue.unavailable;
   });
@@ -405,12 +435,13 @@ class Session extends ChangeNotifier {
         ...access.values,
         'running': false,
         'validating': false,
+        'mode': 'idle',
       });
       _changed();
       if (!busy) unawaited(refresh());
       return;
     }
-    final now = DateTime.now().millisecondsSinceEpoch;
+    final now = _clock();
     final age = now - fix.timestampMs;
     _record(
       'fix #$_last age=${age}ms ±${fix.accuracyMeters.round()}m replay=$replayed',
@@ -419,6 +450,7 @@ class Session extends ChangeNotifier {
     if (fresh) _watch();
     if (running) _tripSpeed.add(fix, nowMs: now);
     _process(fix, canNotify: !replayed, nowMs: now);
+    _advanceAutomatic(fix, canNotify: !replayed);
     if (internal && !replayed && fresh) _backgroundProbe(age);
   }
 
@@ -469,6 +501,77 @@ class Session extends ChangeNotifier {
       unawaited(_alert(kind, text));
     }
     _changed();
+  }
+
+  void _advanceAutomatic(PositionFix fix, {required bool canNotify}) {
+    if (canNotify) _announceStart();
+    final gate = _gate;
+    if (gate != null) {
+      final result = gate.add(fix);
+      if (result.decision == ApproachDecision.keep) return;
+      _gate = null;
+      _decided = true;
+      if (result.decision == ApproachDecision.abandon) {
+        unawaited(_endDrive(result.reason));
+        return;
+      }
+      final section = catalog.firstWhere((s) => s.id == result.sectionId);
+      _autoEnd = AutoDriveEnd(section: section);
+      unawaited(_promote(section, canNotify: canNotify));
+    }
+    final over = _autoEnd?.add(fix, reading.phase);
+    if (over != null) unawaited(_endDrive(over));
+  }
+
+  Future<void> _promote(RoadSection section, {required bool canNotify}) async {
+    final id = _id;
+    var promoted = false;
+    try {
+      promoted = await port.promoteAutomatic(section.name);
+    } catch (e) {
+      _record('promote ${e.runtimeType}');
+    }
+    if (_closed || id != _id) return;
+    if (!promoted) {
+      await _endDrive('failed');
+      return;
+    }
+    // A decision from replayed fixes is announced with the next live one.
+    _announce = section;
+    if (canNotify) _announceStart();
+    await refresh();
+  }
+
+  void _announceStart() {
+    final section = _announce;
+    if (section == null) return;
+    _announce = null;
+    if (!alerts || !access.notifications) return;
+    final limit = section.limitKmh?.round();
+    final about = sl
+        ? 'Tempo spremlja odsek ${section.name}.'
+        : 'Tempo is tracking ${section.name}.';
+    final cap = limit == null
+        ? ''
+        : sl
+        ? ' Omejitev $limit km/h.'
+        : ' Limit $limit km/h.';
+    unawaited(_alert('autoStart', '$about$cap'));
+  }
+
+  Future<void> _endDrive(String reason) async {
+    if (_ending) return;
+    _ending = true;
+    _announce = null;
+    _record('automatic end $reason');
+    try {
+      await port.endAutomatic(reason);
+    } catch (e) {
+      _record('end ${e.runtimeType}');
+      _ending = false;
+      return;
+    }
+    if (!_closed) await refresh();
   }
 
   Future<void> startDemo() => _run(() async {

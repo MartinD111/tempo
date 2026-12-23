@@ -41,28 +41,30 @@ class _TempoAppState extends State<TempoApp> with WidgetsBindingObserver {
   }
 
   Future<void> _init() async {
-    await session.init();
+    // Preferences and history come first: a wake can start a drive, alert and
+    // save a result while the session is still initialising.
+    SharedPreferences? p;
     try {
-      final p = await SharedPreferences.getInstance();
+      p = await SharedPreferences.getInstance();
       await p.reload();
       await session.history.load(p);
-      if (!mounted) return;
-      setState(() {
+      session.sl = sl = p.getBool('tempoSl') ?? sl;
+      session.alerts = p.getBool('tempoAlerts') ?? false;
+    } on Exception {
+      p = null;
+    }
+    await session.init();
+    if (!mounted) return;
+    setState(() {
+      if (p == null) {
+        session.issue = Issue.unavailable;
+      } else {
         prefs = p;
         dark = p.getBool('pref_dark_mode') ?? true;
-        session.sl = sl = p.getBool('tempoSl') ?? sl;
-        session.alerts = p.getBool('tempoAlerts') ?? false;
         _onboardingDone = p.getBool('pref_onboarding_done') ?? false;
-        _prefsLoaded = true;
-      });
-    } on Exception {
-      if (mounted) {
-        setState(() {
-          session.issue = Issue.unavailable;
-          _prefsLoaded = true;
-        });
       }
-    }
+      _prefsLoaded = true;
+    });
   }
 
   Future<void> _completeOnboarding() async {

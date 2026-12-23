@@ -14,6 +14,15 @@ final class Access {
   bool get precise => permission == 'granted';
   bool get running => values['running'] == true;
   bool get validating => values['validating'] == true;
+
+  /// `idle`, `validating`, `manual` or `automatic`.
+  String get mode =>
+      values['mode'] as String? ??
+      (running
+          ? 'manual'
+          : validating
+          ? 'validating'
+          : 'idle');
   bool get supported => values['supported'] == true;
   bool get background => values['background'] == true;
   bool get automatic =>
@@ -83,6 +92,12 @@ abstract interface class TrackingPort {
   Future<bool> startManualDrive();
   Future<bool> stopManualDrive();
   Future<bool> setAutomaticMonitoring(bool enable);
+
+  /// Turns a waiting wake into a drive, keeping its session.
+  Future<bool> promoteAutomatic(String title);
+
+  /// Ends a waiting wake or an automatic drive. Opt-in stays.
+  Future<bool> endAutomatic(String reason);
   Future<Object?> request(String method);
   Future<bool> alert(String kind, String text);
   Stream<TrackingEvent> get events;
@@ -110,6 +125,11 @@ base class DevicePort implements TrackingPort {
   @override
   Future<bool> setAutomaticMonitoring(bool enable) =>
       _call('setAutomaticMonitoring', enable);
+  @override
+  Future<bool> promoteAutomatic(String title) =>
+      _call('promoteAutomatic', title);
+  @override
+  Future<bool> endAutomatic(String reason) => _call('endAutomatic', reason);
   @override
   Future<Object?> request(String method) =>
       _methods.invokeMethod<Object?>(method);

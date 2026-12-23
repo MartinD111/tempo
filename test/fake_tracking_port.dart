@@ -10,7 +10,36 @@ class FakeTrackingPort implements TrackingPort {
   final alerts = <String>[];
   final queue = <TrackingEvent>[];
   final controller = StreamController<TrackingEvent>.broadcast(sync: true);
+  final promoted = <String>[];
+  final ended = <String>[];
+  bool refusePromotion = false;
   int starts = 0, stops = 0;
+
+  /// Native side of a wake: GPS runs, nothing is decided yet.
+  void wake({String sessionId = 'local'}) => values.addAll({
+    'mode': 'validating',
+    'validating': true,
+    'running': false,
+    'optedIn': true,
+    'automatic': true,
+    'sessionId': sessionId,
+  });
+
+  @override
+  Future<bool> promoteAutomatic(String title) async {
+    if (refusePromotion) return false;
+    promoted.add(title);
+    values.addAll({'mode': 'automatic', 'validating': false, 'running': true});
+    return true;
+  }
+
+  @override
+  Future<bool> endAutomatic(String reason) async {
+    ended.add(reason);
+    values.addAll({'mode': 'idle', 'validating': false, 'running': false});
+    return true;
+  }
+
   @override
   Future<Access> snapshot() async => Access(values);
   @override

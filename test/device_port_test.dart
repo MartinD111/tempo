@@ -89,6 +89,12 @@ void main() {
       expect(calls.last.method, 'testSpeech');
       expect(await port.alert('warning', 'demo'), isTrue);
       expect(calls.last.arguments, {'kind': 'warning', 'text': 'demo'});
+      expect(await port.promoteAutomatic('Logatec – Vrhnika'), isTrue);
+      expect(calls.last.method, 'promoteAutomatic');
+      expect(calls.last.arguments, 'Logatec – Vrhnika');
+      expect(await port.endAutomatic('user'), isTrue);
+      expect(calls.last.method, 'endAutomatic');
+      expect(calls.last.arguments, 'user');
     },
   );
 }

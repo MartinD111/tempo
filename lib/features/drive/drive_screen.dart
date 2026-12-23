@@ -83,6 +83,8 @@ class _DriveScreenState extends State<DriveScreen> {
                               ? 'DEMO'
                               : s.access.validating
                               ? t('Preverjanje gibanja', 'Checking movement')
+                              : s.automaticDrive
+                              ? t('Samodejna vožnja', 'Automatic drive')
                               : s.running
                               ? t('Ročni način aktiven', 'Manual drive')
                               : t('Pripravljenost', 'Ready'),
@@ -456,8 +458,6 @@ class _StopButton extends StatelessWidget {
     final t = context.words;
     final label = s.demo
         ? t('Končaj predstavitev', 'End demo')
-        : s.access.validating
-        ? t('Izklopi preizkus', 'Disable experiment')
         : t('Končaj vožnjo', 'Stop drive');
 
     return SizedBox(
