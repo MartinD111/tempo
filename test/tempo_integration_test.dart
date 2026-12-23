@@ -89,14 +89,12 @@ void main() {
     });
     await t.pumpAndSettle();
     final ring = find.byType(SpeedometerRing);
+    expect(find.descendant(of: ring, matching: find.text('74')), findsNothing);
     expect(
-      find.descendant(of: ring, matching: find.text('74')),
+      find.descendant(of: ring, matching: find.text('TRIP AVERAGE')),
       findsOneWidget,
     );
-    expect(
-      find.descendant(of: ring, matching: find.text('CURRENT')),
-      findsOneWidget,
-    );
+    expect(find.text('74'), findsOneWidget);
     expect(find.text('CURRENT'), findsOneWidget);
     expect(find.text('AVERAGE'), findsNothing);
     t.view.physicalSize = const Size(414, 470);
@@ -132,7 +130,7 @@ void main() {
                         as Map)['sections']
                     as List)
                 .firstWhere(
-                  (s) => (s as Map)['id'] == 'test-ankaran-bolnica-center',
+                  (s) => (s as Map)['id'] == 'test-ankaran-soncni-park-center',
                 )['polyline']
             as List;
     final i = line.length ~/ 3;
@@ -164,7 +162,7 @@ void main() {
     });
     await t.pumpAndSettle();
     expect(
-      find.textContaining('You are on Ankaran bolnica – center'),
+      find.textContaining('You are on Sončni park – center'),
       findsOneWidget,
     );
     await t.tap(stop.hitTestable());

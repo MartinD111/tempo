@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sekcijsko_merjenje/domain/section_engine.dart';
 import 'package:sekcijsko_merjenje/main.dart';
 import 'package:sekcijsko_merjenje/tracking/session.dart';
 import 'package:sekcijsko_merjenje/tracking/tracking_port.dart';
@@ -13,6 +14,7 @@ import 'fake_tracking_port.dart';
 
 typedef Step = ({double lat, double lon, double heading});
 
+const _ankaran = 'test-ankaran-soncni-park-center';
 const _perDegree = math.pi * 6371000 / 180;
 
 /// One point per second along a catalog section, with road before and after it.
@@ -82,6 +84,7 @@ TrackingEvent event(
   int ms, {
   String session = 'local',
   double speed = 35,
+  double accuracy = 4,
 }) => TrackingEvent.decode({
   'version': 1,
   'kind': 'fix',
@@ -93,7 +96,7 @@ TrackingEvent event(
   'monotonicMs': ms,
   'latitude': step.lat,
   'longitude': step.lon,
-  'accuracyMeters': 4,
+  'accuracyMeters': accuracy,
   'speedMps': speed,
   'headingDeg': step.heading,
 });
@@ -257,6 +260,61 @@ void main() {
     expect(port.ended, isEmpty);
     expect(s.running, isTrue);
   });
+
+  test('a manual drive records its section and stops after the exit', () async {
+    await s.manual();
+    await drive(road('a1-logatec-vrhnika-lj'));
+    expect(s.history.records, hasLength(1));
+    expect(s.history.records.single.sectionId, 'a1-logatec-vrhnika-lj');
+    expect(port.stops, 1);
+    expect(port.ended, isEmpty);
+    expect(s.active, isFalse);
+    expect(s.issue, isNull, reason: 'a planned end is not a fault');
+  });
+
+  test(
+    'a drive ends past the exit even when the exit was not measured',
+    () async {
+      for (final manual in [true, false]) {
+        if (manual) {
+          await s.manual();
+        } else {
+          port.stops = 0;
+          await wake(session: 'second');
+        }
+        final session = manual ? 'local' : 'second';
+        sequence = 0;
+        final steps = road(_ankaran, before: 300, after: 1500, speed: 12);
+        final exit = SectionCatalog.parse(
+          File('assets/data/catalog.json').readAsStringSync(),
+        ).firstWhere((s) => s.id == _ankaran).exit.a;
+        for (final step in steps) {
+          final near =
+              ((step.lat - exit.latitude) * _perDegree).abs() < 60 &&
+              ((step.lon - exit.longitude) * _perDegree * .7).abs() < 60;
+          now += 1000;
+          port.controller.add(
+            event(
+              ++sequence,
+              step,
+              now,
+              session: session,
+              speed: 12,
+              accuracy: near ? 25 : 4,
+            ),
+          );
+          await Future<void>.delayed(Duration.zero);
+        }
+        expect(s.history.records, isEmpty, reason: 'no guessed result');
+        expect(s.active, isFalse, reason: 'manual=$manual');
+        if (manual) {
+          expect(port.stops, 1);
+        } else {
+          expect(port.ended, ['passed']);
+        }
+      }
+    },
+  );
 
   test('a wake that leads nowhere is ended', () async {
     await wake();

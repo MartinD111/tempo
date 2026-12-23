@@ -389,7 +389,7 @@ void main() {
     );
     const internalTests = {
       'test-koper-markovec-planet',
-      'test-ankaran-bolnica-center',
+      'test-ankaran-soncni-park-center',
     };
     for (final s in sections.where((s) => !internalTests.contains(s.id))) {
       expect(s.lengthMeters, greaterThan(4000));
@@ -513,7 +513,7 @@ void main() {
   });
   for (final (id, wakes) in [
     ('test-koper-markovec-planet', false),
-    ('test-ankaran-bolnica-center', true),
+    ('test-ankaran-soncni-park-center', true),
   ]) {
     test('$id measures one way with the shown offset', () {
       final section = SectionCatalog.parse(

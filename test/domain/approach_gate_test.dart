@@ -200,12 +200,12 @@ void main() {
       measurementEnabled: measured,
     );
 
-    test('comes 60 s after the section is completed', () {
+    test('comes 15 s after the section is completed', () {
       final end = AutoDriveEnd(section: section());
       expect(end.add(at(0, 0), SectionPhase.measuring), isNull);
       expect(end.add(at(1, 100), SectionPhase.completed), isNull);
-      expect(end.add(at(60, 2000), SectionPhase.idle), isNull);
-      expect(end.add(at(61, 2030), SectionPhase.idle), 'completed');
+      expect(end.add(at(15, 500), SectionPhase.idle), isNull);
+      expect(end.add(at(16, 530), SectionPhase.idle), 'completed');
     });
 
     test('comes after 300 s with no section in sight', () {
@@ -220,6 +220,21 @@ void main() {
       expect(end.add(at(0, 0), SectionPhase.measuring), isNull);
       expect(end.add(at(900, 50), SectionPhase.degraded), isNull);
       expect(end.add(at(901, 60), SectionPhase.measuring), isNull);
+    });
+
+    test('comes 300 m past an exit that was not measured', () {
+      final end = AutoDriveEnd(section: section());
+      expect(end.add(at(0, 50), SectionPhase.measuring), isNull);
+      expect(end.add(at(5, 110), SectionPhase.degraded), isNull);
+      expect(end.add(at(15, 390), SectionPhase.idle), isNull);
+      expect(end.add(at(16, 420), SectionPhase.idle), 'passed');
+    });
+
+    test('comes after 30 min without a single usable fix', () {
+      final end = AutoDriveEnd(section: section());
+      expect(end.add(at(0, 0), SectionPhase.measuring), isNull);
+      expect(end.add(at(1799, 50), SectionPhase.degraded), isNull);
+      expect(end.add(at(1800, 50), SectionPhase.degraded), 'lost');
     });
 
     test('of an unmeasured section comes 1 km past its exit', () {

@@ -8,7 +8,7 @@ import '../../../domain/section_engine.dart';
 import '../../strings.dart';
 import 'speedometer_ring.dart';
 
-/// Shows current speed alongside the relevant section or trip average.
+/// Shows the section or trip average in the ring and current speed below it.
 class DualSpeedDisplay extends StatelessWidget {
   const DualSpeedDisplay({
     super.key,
@@ -45,7 +45,6 @@ class DualSpeedDisplay extends StatelessWidget {
     final disableMotion = MediaQuery.disableAnimationsOf(context);
 
     final hasAverage = isActive && averageKmh != null;
-    final showsCurrent = isActive && !hasAverage;
     final rawCurrent = currentKmh;
     final displayedCurrent =
         testCurrentPlusThree && rawCurrent != null && rawCurrent > 0
@@ -55,9 +54,10 @@ class DualSpeedDisplay extends StatelessWidget {
         ? t('TRENUTNA · TEST +3', 'CURRENT · TEST +3')
         : t('TRENUTNA', 'CURRENT');
     final limit = limitKmh;
+    final shownAverage = !isActive ? 0.0 : averageKmh ?? tripAverageKmh;
     final ringFrac = hasAverage
         ? averageKmh! / (limit != null && limit > 0 ? limit * 1.3 : 160)
-        : (isActive ? ((displayedCurrent ?? 0) / 160) : 0.0);
+        : (shownAverage ?? 0) / 160;
 
     final PacingGuidance? pacing =
         (isActive &&
@@ -76,13 +76,9 @@ class DualSpeedDisplay extends StatelessWidget {
         : null;
 
     final showOverLimitBanner = pacing != null && pacing.isOverLimit;
-    final compactKmh = showsCurrent ? tripAverageKmh : displayedCurrent;
-    final compactText = isActive
-        ? (compactKmh == null ? '—' : '${roundKmh(compactKmh)}')
+    final currentText = isActive
+        ? (displayedCurrent == null ? '—' : '${roundKmh(displayedCurrent)}')
         : '0';
-    final compactLabel = showsCurrent
-        ? t('POVPREČJE VOŽNJE', 'TRIP AVERAGE')
-        : currentLabel;
 
     final pacingBanner = showOverLimitBanner
         ? Padding(
@@ -171,51 +167,47 @@ class DualSpeedDisplay extends StatelessWidget {
         Center(
           child: SpeedometerRing(
             ringFraction: ringFrac,
-            displaySpeedKmh: showsCurrent
-                ? displayedCurrent
-                : (isActive ? averageKmh : 0),
+            displaySpeedKmh: shownAverage,
             isActive: hasAverage,
             status: hasAverage ? status : SpeedStatus.idle,
             manualDriveActive: isActive,
-            label: showsCurrent
-                ? currentLabel
-                : hasAverage
+            label: hasAverage
                 ? t('POVPREČJE ODSEKA', 'SECTION AVERAGE')
+                : isActive && showTripAverage
+                ? t('POVPREČJE VOŽNJE', 'TRIP AVERAGE')
                 : t('POVPREČNA', 'AVERAGE'),
           ),
         ),
-        if (!showsCurrent || showTripAverage) ...<Widget>[
-          const SizedBox(height: 8),
-          Center(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: <Widget>[
-                  Text(compactLabel, style: AppTypography.heroLabel(glass.sub)),
-                  const SizedBox(width: 10),
-                  Text(
-                    compactText,
-                    style: AppTypography.metricValue(
-                      isActive ? glass.text : glass.sub,
-                    ).copyWith(fontSize: isActive ? 36 : null),
+        const SizedBox(height: 8),
+        Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: <Widget>[
+                Text(currentLabel, style: AppTypography.heroLabel(glass.sub)),
+                const SizedBox(width: 10),
+                Text(
+                  currentText,
+                  style: AppTypography.metricValue(
+                    isActive ? glass.text : glass.sub,
+                  ).copyWith(fontSize: isActive ? 36 : null),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  'km/h',
+                  style: TextStyle(
+                    fontSize: isActive ? 14 : 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: glass.sub,
                   ),
-                  const SizedBox(width: 4),
-                  Text(
-                    'km/h',
-                    style: TextStyle(
-                      fontSize: isActive ? 14 : 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: glass.sub,
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
-        ],
+        ),
         if (disableMotion)
           pacingBanner
         else

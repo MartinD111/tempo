@@ -193,6 +193,7 @@ final class RoadSection {
   ({double? meters, String reason}) _project(
     PositionFix fix, {
     required bool allowInteriorMatch,
+    double pastExitMeters = 0,
   }) {
     const laneOffset = 8.0;
     const maxWeakOffset = 16.0;
@@ -212,7 +213,9 @@ final class RoadSection {
       final progress = (offset - _entryMeters) * _scale;
       final strict = error + fix.accuracyMeters <= _strictCorridor;
       final inSection =
-          allowInteriorMatch && progress > 0 && progress < lengthMeters;
+          allowInteriorMatch &&
+          progress > 0 &&
+          progress < lengthMeters + pastExitMeters;
       final canBeInterior =
           inSection &&
           error <= maxWeakOffset &&

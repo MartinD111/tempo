@@ -199,6 +199,43 @@ void main() {
     expect(e.add(fix(110, 4)).phase, SectionPhase.completed);
   });
 
+  test('the exit accepts the same lane offset as the section itself', () {
+    final engine = SectionEngine([track()]);
+    engine.add(fix(-10, 0));
+    expect(engine.add(fix(10, 1)).alert, 'enter');
+    expect(engine.add(fix(90, 5, y: 5, accuracy: 10)).averageKmh, isNotNull);
+    final done = engine.add(fix(110, 6, y: 5, accuracy: 10));
+    expect(done.phase, SectionPhase.completed);
+    expect(done.averageKmh, closeTo(72, .1));
+  });
+
+  test('a slow exit waits until the movement exceeds the GPS error', () {
+    final engine = SectionEngine([track()]);
+    engine.add(fix(-10, 0));
+    engine.add(fix(10, 1));
+    engine.add(fix(96, 5, accuracy: 10));
+    final pending = engine.add(fix(104, 6, accuracy: 10, speed: 8));
+    expect(pending.phase, SectionPhase.degraded);
+    expect(pending.averageKmh, isNull);
+    final done = engine.add(fix(112, 7, accuracy: 10, speed: 8));
+    expect(done.phase, SectionPhase.completed);
+    // Entry at 0.5 s, exit interpolated a quarter of the way from 5 s to 7 s.
+    expect(done.elapsedSeconds, closeTo(5, .01));
+  });
+
+  test('a slow exit that never clears the GPS error gives no result', () {
+    final engine = SectionEngine([track()]);
+    engine.add(fix(-10, 0));
+    engine.add(fix(10, 1));
+    engine.add(fix(96, 5, accuracy: 10));
+    final after = [
+      for (var i = 6; i < 14; i++)
+        engine.add(fix(104, i, accuracy: 10, speed: 0)),
+    ];
+    expect(after.any((r) => r.phase == SectionPhase.completed), isFalse);
+    expect(after.any((r) => r.averageKmh != null), isFalse);
+  });
+
   test('the outer-lane allowance does not create an entry', () {
     final e = SectionEngine([track()]);
     e.add(fix(-10, 0));

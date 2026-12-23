@@ -111,21 +111,24 @@ final class ApproachGate {
   }
 }
 
-/// Decides when a drive that started by itself is over.
+/// Decides when a drive is over: after its section, or when nothing comes.
 final class AutoDriveEnd {
   AutoDriveEnd({this.section});
 
-  static const _afterResultMs = 60000;
+  static const _afterResultMs = 15000;
   static const _idleMs = 300000;
   static const _unmeasuredMs = 900000;
+  static const _blindMs = 1800000;
   static const _atExitMeters = 200.0;
-  static const _pastExitMeters = 1000.0;
+  static const _pastExitMeters = 300.0;
+  static const _pastUnmeasuredExitMeters = 1000.0;
 
-  /// The section that started the drive. Unknown for an adopted drive.
+  /// The section being driven. Unknown for an adopted drive.
   final RoadSection? section;
   int? _startedAt;
   int? _engagedAt;
   int? _completedAt;
+  int? _seenAt;
   bool _atExit = false;
 
   /// Why the drive is over, or null while it goes on.
@@ -147,22 +150,39 @@ final class AutoDriveEnd {
       return now - completed >= _afterResultMs ? 'completed' : null;
     }
 
-    final unmeasured = section;
-    if (unmeasured != null && !unmeasured.measurementEnabled) {
-      // No reading says where the car is, so the exit position has to.
-      final exit = GeoPoint(
-        (unmeasured.exit.a.latitude + unmeasured.exit.b.latitude) / 2,
-        (unmeasured.exit.a.longitude + unmeasured.exit.b.longitude) / 2,
-      );
-      final distance = ApproachGate._meters(fix._point, exit);
-      if (distance <= _atExitMeters) _atExit = true;
-      if (_atExit && distance > _pastExitMeters) return 'passed';
-      return now - started >= _unmeasuredMs ? 'timeout' : null;
+    // The measurement can miss the exit, or be off for this section. The
+    // position alone still shows that the car has left it behind.
+    final driven = section;
+    final measured = driven?.measurementEnabled ?? true;
+    if (driven != null && _leftBehind(driven, fix) && _engagedAt != now) {
+      return 'passed';
     }
+    if (!measured) return now - started >= _unmeasuredMs ? 'timeout' : null;
+
+    if (phase != SectionPhase.degraded) _seenAt = now;
+    if (now - (_seenAt ??= now) >= _blindMs) return 'lost';
 
     // Unreliable GPS, as in a tunnel, is no evidence that the drive is over.
     final trusted =
         phase == SectionPhase.idle || phase == SectionPhase.missedEntry;
     return trusted && now - _engagedAt! >= _idleMs ? 'idle' : null;
+  }
+
+  bool _leftBehind(RoadSection driven, PositionFix fix) {
+    if (!fix._hasReportedPosition ||
+        fix.accuracyMeters > ApproachGate._maxAccuracyMeters) {
+      return false;
+    }
+    final exit = GeoPoint(
+      (driven.exit.a.latitude + driven.exit.b.latitude) / 2,
+      (driven.exit.a.longitude + driven.exit.b.longitude) / 2,
+    );
+    final distance = ApproachGate._meters(fix._point, exit);
+    if (distance <= _atExitMeters) _atExit = true;
+    return _atExit &&
+        distance >
+            (driven.measurementEnabled
+                ? _pastExitMeters
+                : _pastUnmeasuredExitMeters);
   }
 }

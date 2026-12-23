@@ -113,7 +113,7 @@ class Session extends ChangeNotifier {
   SectionReading reading = const SectionReading(SectionPhase.idle);
 
   ApproachGate? _gate; // Set while a wake is still waiting to become a drive.
-  AutoDriveEnd? _autoEnd;
+  AutoDriveEnd? _autoEnd; // Also follows the section of a manual drive.
   RoadSection? _announce; // A started drive the driver has not heard about.
   bool _decided = false, _ending = false;
 
@@ -538,8 +538,18 @@ class Session extends ChangeNotifier {
       _autoEnd = AutoDriveEnd(section: section);
       unawaited(_promote(section, canNotify: canNotify));
     }
+    final measuring = switch (reading.phase) {
+      SectionPhase.measuring || SectionPhase.warning => reading.sectionId,
+      _ => null,
+    };
+    if (running && measuring != null && _autoEnd?.section?.id != measuring) {
+      final section = catalog.where((s) => s.id == measuring).firstOrNull;
+      if (section != null) _autoEnd = AutoDriveEnd(section: section);
+    }
     final over = _autoEnd?.add(fix, reading.phase);
-    if (over != null) unawaited(_endDrive(over));
+    // The driver started a manual drive, so only a finished section ends it.
+    final ends = automaticDrive || over == 'completed' || over == 'passed';
+    if (over != null && ends) unawaited(_endDrive(over));
   }
 
   Future<void> _promote(RoadSection section, {required bool canNotify}) async {
@@ -582,9 +592,16 @@ class Session extends ChangeNotifier {
     if (_ending) return;
     _ending = true;
     _announce = null;
-    _record('automatic end $reason');
+    final manual = running && !automaticDrive;
+    _record('${manual ? "manual" : "automatic"} end $reason');
     try {
-      await port.endAutomatic(reason);
+      if (manual) {
+        await port.stopManualDrive();
+        // A planned end, so refresh must not report an interrupted drive.
+        access = Access({...access.values, 'running': false});
+      } else {
+        await port.endAutomatic(reason);
+      }
     } catch (e) {
       _record('end ${e.runtimeType}');
       _ending = false;

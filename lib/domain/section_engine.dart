@@ -281,6 +281,8 @@ final class _Tracker {
   final double offsetKmh;
   static const _graceMs = 4000;
   static const _gapMs = 120000;
+  // How far past the exit a fix is matched as leniently as inside the section.
+  static const _pastExitMeters = 60.0;
   // The 2.9 km Trojane tunnel alone takes over two minutes at 80 km/h.
   static const _tunnelGapMs = 300000;
 
@@ -360,6 +362,7 @@ final class _Tracker {
     final (meters: distance, reason: reason) = section._project(
       fix,
       allowInteriorMatch: entered,
+      pastExitMeters: _pastExitMeters,
     );
     if (distance == null) {
       if (reason == 'ambiguous') return _lost(reason);
@@ -480,6 +483,18 @@ final class _Tracker {
     }
     final entryTime = _enteredMs!;
     if (distance >= length) {
+      if (boundary != null &&
+          boundary.meters < length &&
+          !_exceedsError(boundary, current)) {
+        // Too slow to tell movement from GPS error. Keep the fix before the
+        // exit and decide with the next one, within the ordinary gap limit.
+        _previous = boundary;
+        return SectionReading(
+          SectionPhase.degraded,
+          reason: 'exitPending',
+          currentKmh: fix.speedMps * 3.6,
+        );
+      }
       final exit = _crossing(boundary, current, length, section.exit);
       if (exit == null || exit <= entryTime) return _lost('missingExit');
       reset();
@@ -536,11 +551,14 @@ final class _Tracker {
     );
   }
 
+  static bool _exceedsError(_Sample before, _Sample after) =>
+      after.meters - before.meters >
+      math.max(before.fix.accuracyMeters, after.fix.accuracyMeters);
+
   double? _crossing(_Sample? before, _Sample after, double at, Gate gate) {
     if (before == null || before.meters >= at || after.meters < at) return null;
     final delta = after.meters - before.meters;
-    if (delta <=
-            math.max(before.fix.accuracyMeters, after.fix.accuracyMeters) ||
+    if (!_exceedsError(before, after) ||
         (before.fix.speedMps == 0 && after.fix.speedMps == 0) ||
         !section._intersects(before.fix._point, after.fix._point, gate)) {
       return null;
