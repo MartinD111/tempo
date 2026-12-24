@@ -1,4 +1,8 @@
 # Lessons
+- Android Auto shares the drive's process, and `Screen.invalidate()` can rethrow host errors. Contain every call into a car display, including delayed ones.
+- Do not run two `flutter` commands at once: they race on `ios/Flutter/ephemeral`. `dart analyze` beside `flutter test` is safe.
+- This Mac sleeps during long builds even on AC power. `caffeinate -s` around a command helps. A build that "hangs" may only have slept: compare process time with the clock.
+- `FLUTTER_XCODE_<SETTING>=value flutter build ios` passes an Xcode build setting without changing the project. Use it for the signing team, which must not be committed.
 - Never let the end of a drive depend only on a successful measurement. Use the position as a second signal.
 - "Unknown sources" in Android Auto does not cover Car App Library apps. Check platform limits in primary docs before estimating.
 - Open /Volumes/TempoDev/Tempo only after attaching the external APFS bundle. Use Git for transfers. The exFAT folder is a container, not the worktree.

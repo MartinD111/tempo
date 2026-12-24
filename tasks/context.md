@@ -1,4 +1,10 @@
 # Tempo • MPC v5
+2026-12-24. Car displays, Phases 1 to 3, are built on three local branches, each based on the previous one: `feature/car-snapshot`, `feature/ios-live-activity`, `feature/android-auto-internal`. Not pushed, not merged; main stays at fa4cfcf until the founder confirms the road test. Section measurement, the automatic stop and the catalog are unchanged. Design: docs/architecture.md, "Car displays".
+
+Android commands now need `--flavor store` or `--flavor internal`. The Phase 4 entitlement text is in docs/carplay-entitlement-request.md for the founder to submit; no CarPlay app code was written. Tested on the Mac only: Flutter, Swift and Kotlin tests, analysis and release builds of both flavors and iOS. Nothing was seen on a phone or in a car.
+
+Next: the founder's checks under "Car displays" in docs/device-tests.md, then Task 5 according to the result, then the merge.
+
 2026-12-23 (evening). Martin reports that automatic start works on Android; iOS is still unverified. His Ankaran drive did not stop after the section. Two causes were found: the exit needed stricter GPS than the section itself, so the result was often dropped, and the automatic end depended on that result. Manual drives had no automatic end at all. Now both kinds end 15 s after a completed section, or 300 m past the exit when the exit was not measured. A manual drive still does not end if its section was never entered. After 30 min without a usable fix an automatic drive ends too. History always recorded manual drives; a test now covers it.
 
 The test section is renamed to `test-ankaran-soncni-park-center` (Sončni park – center, same gates, exit 40 m before the roundabout), and its road west of the roundabout is corrected. The ring shows the average and current speed sits below it. 156 Flutter tests and analysis pass. Not driven yet. Car displays are planned in docs/superpowers/plans/2026-12-23-carplay-android-auto.md and wait for founder approval.
