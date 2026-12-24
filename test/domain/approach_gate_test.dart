@@ -151,7 +151,7 @@ void main() {
       File('assets/data/catalog.json').readAsStringSync(),
     );
     final targets = [for (final s in sections) ?s.approach];
-    expect(targets, hasLength(5));
+    expect(targets, hasLength(6));
     for (final approach in targets) {
       final gate = ApproachGate(targets);
       final heading = approach.headingDeg * pi / 180;

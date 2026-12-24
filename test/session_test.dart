@@ -388,7 +388,7 @@ void main() {
       ]),
     );
     const internalTests = {
-      'test-koper-markovec-planet',
+      'test-koper-ferrarska',
       'test-ankaran-soncni-park-center',
     };
     for (final s in sections.where((s) => !internalTests.contains(s.id))) {
@@ -512,7 +512,7 @@ void main() {
     expect(manifest, isNot(contains('assets/gpx/')));
   });
   for (final (id, wakes) in [
-    ('test-koper-markovec-planet', false),
+    ('test-koper-ferrarska', true),
     ('test-ankaran-soncni-park-center', true),
   ]) {
     test('$id measures one way with the shown offset', () {

@@ -1,4 +1,6 @@
 # Tempo • MPC v5
+2026-12-24 (later). At the founder's request `test-koper-ferrarska` replaces the Koper test section: Ferrarska ulica southwestbound, 505 m, from just past the pedestrian crossing after the north-east roundabout to 22 m before the south-west one, limit 50 from the OSM sign tag, with automatic start (the founder requires it: that is the point of the test), wake regions 2000 m and 800 m around the entry. Geometry is OSM. Simulated drives pass; not driven yet.
+
 2026-12-24. Car displays, Phases 1 to 3, are built on three local branches, each based on the previous one: `feature/car-snapshot`, `feature/ios-live-activity`, `feature/android-auto-internal`. Not pushed, not merged; main stays at fa4cfcf until the founder confirms the road test. Section measurement, the automatic stop and the catalog are unchanged. Design: docs/architecture.md, "Car displays".
 
 Android commands now need `--flavor store` or `--flavor internal`. The Phase 4 entitlement text is in docs/carplay-entitlement-request.md for the founder to submit; no CarPlay app code was written. Tested on the Mac only: Flutter, Swift and Kotlin tests, analysis and release builds of both flavors and iOS. Nothing was seen on a phone or in a car.
