@@ -26,7 +26,10 @@ import androidx.lifecycle.LifecycleOwner
  * The title, the row count and the row titles must never change. The host
  * counts such a change as a new template and closes the app after five.
  */
-internal class DriveCarScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycleObserver {
+internal class DriveCarScreen(
+    carContext: CarContext,
+    private val refresh: (Screen) -> Unit = Screen::invalidate,
+) : Screen(carContext), DefaultLifecycleObserver {
     // Read once, so that switching the language cannot change the row titles.
     private val slovene = carContext.getSharedPreferences("FlutterSharedPreferences", 0).let {
         val phone = carContext.resources.configuration.locales[0].language == "sl"
@@ -55,13 +58,17 @@ internal class DriveCarScreen(carContext: CarContext) : Screen(carContext), Defa
 
     private fun draw() {
         pace.shown(CarFeed.view?.phase, SystemClock.elapsedRealtime())
-        invalidate()
+        try {
+            refresh(this)
+        } catch (e: RuntimeException) {
+            // The host refused. The drive runs in this process and must survive.
+            Log.w("TempoCar", "Could not redraw", e)
+        }
     }
 
     override fun onGetTemplate(): Template = try {
         template(CarFeed.view)
     } catch (e: RuntimeException) {
-        // The drive runs in this process and must survive a display error.
         Log.w("TempoCar", "Could not draw", e)
         template(null)
     }
@@ -71,7 +78,12 @@ internal class DriveCarScreen(carContext: CarContext) : Screen(carContext), Defa
             "$it km/h · " + if (view.sectionAverage) word("odsek", "section") else word("vožnja", "trip")
         }
         val section = listOfNotNull(view?.sectionName, view?.remaining.takeIf { view?.phase != "completed" })
-        val status = view?.status?.ifEmpty { null } ?: word("Ni aktivne vožnje", "No active drive")
+        val status = when {
+            view == null -> word("Ni aktivne vožnje", "No active drive")
+            // Only the phase `over` says it in its own status.
+            view.overLimit && view.phase != "over" -> "${view.status} · " + word("čez omejitev", "over the limit")
+            else -> view.status
+        }
         val pane = Pane.Builder()
             .addRow(row(word("Povprečje", "Average"), average.warnIf(view?.overLimit)))
             .addRow(row(word("Trenutna hitrost", "Current speed"), view?.currentKmh.kmh()))

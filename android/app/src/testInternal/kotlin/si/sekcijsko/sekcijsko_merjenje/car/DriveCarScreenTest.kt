@@ -115,6 +115,44 @@ class DriveCarScreenTest {
         assertEquals("90 km/h · odsek", texts(render(DriveCarScreen(context)))[0])
     }
 
+    /** The drive shares this process, so an uncaught host error would end it. */
+    @Test fun aHostThatRefusesARedrawCannotEndTheDrive() {
+        var asked = 0
+        val screen = DriveCarScreen(context) { asked++; throw IllegalStateException("host") }
+        val controller = ScreenController(screen)
+        controller.moveToState(Lifecycle.State.STARTED)
+        CarFeed.update(view("measuring", 90))
+        CarFeed.update(view("measuring", 91))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+        CarFeed.end(null)
+        assertTrue("asked $asked times", asked >= 4)
+        controller.moveToState(Lifecycle.State.DESTROYED)
+    }
+
+    @Test fun aFailingObserverStopsNeitherTheOthersNorTheClearing() {
+        var seen = 0
+        val broken: () -> Unit = { throw IllegalStateException("screen") }
+        val healthy: () -> Unit = { seen++ }
+        CarFeed.listen(broken)
+        CarFeed.listen(healthy)
+        try {
+            CarFeed.end(view("completed", 99))
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(61))
+            assertEquals(2, seen)
+            assertNull(CarFeed.view)
+        } finally {
+            CarFeed.forget(broken)
+            CarFeed.forget(healthy)
+        }
+    }
+
+    @Test fun overTheLimitIsAlwaysSaidInWords() {
+        CarFeed.update(view("completed", 104, over = true))
+        assertTrue(texts(render(DriveCarScreen(context)))[3].startsWith("Merjenje poteka · čez omejitev"))
+        CarFeed.update(view("over", 104, over = true)) // Its status already says so.
+        assertTrue(texts(render(DriveCarScreen(context)))[3].startsWith("Merjenje poteka |"))
+    }
+
     @Test fun badDataNeverThrows() {
         for (bad in listOf(null, "x", emptyMap<String, Any>(), mapOf("phase" to 3), mapOf("phase" to "over", "averageKmh" to "x"))) {
             CarFeed.update(bad)

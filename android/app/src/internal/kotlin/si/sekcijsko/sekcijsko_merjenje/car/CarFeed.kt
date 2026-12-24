@@ -2,6 +2,7 @@ package si.sekcijsko.sekcijsko_merjenje.car
 
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 
 /** One view of a drive, exactly as Dart sent it. Unknown values stay null. */
 internal data class CarView(
@@ -62,6 +63,8 @@ internal object CarFeed {
         main.removeCallbacks(clear)
         if (next == view) return
         view = next
-        observers.toList().forEach { it() }
+        observers.toList().forEach {
+            try { it() } catch (e: RuntimeException) { Log.w("TempoCar", "Observer failed", e) }
+        }
     }
 }
