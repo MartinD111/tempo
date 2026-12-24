@@ -14,6 +14,8 @@ import 'fake_tracking_port.dart';
 
 typedef Step = ({double lat, double lon, double heading});
 
+const _ferrarska = 'test-koper-ferrarska';
+const _ferrarskaBack = 'test-koper-ferrarska-nazaj';
 const _ankaran = 'test-ankaran-soncni-park-center';
 const _perDegree = math.pi * 6371000 / 180;
 
@@ -315,6 +317,106 @@ void main() {
       }
     },
   );
+
+  group('Ferrarska ulica both ways', () {
+    /// Waits in one place, as before the zebra crossings on this road.
+    Future<void> stand(Step at, {required double accuracy}) async {
+      for (var second = 0; second < 25; second++) {
+        now += 1000;
+        // A receiver at rest still moves its position a little.
+        final jitter = second.isEven ? 2e-7 : -2e-7;
+        final step = (lat: at.lat + jitter, lon: at.lon, heading: at.heading);
+        port.controller.add(
+          event(++sequence, step, now, speed: 0, accuracy: accuracy),
+        );
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+
+    /// Moves a step sideways, to the right of the direction of travel.
+    Step aside(Step s, double meters) {
+      final right = (s.heading + 90) * math.pi / 180;
+      return (
+        lat: s.lat + meters * math.cos(right) / _perDegree,
+        lon:
+            s.lon +
+            meters *
+                math.sin(right) /
+                _perDegree /
+                math.cos(s.lat * math.pi / 180),
+        heading: s.heading,
+      );
+    }
+
+    for (final (id, name) in [
+      (_ferrarska, 'Ferrarska ulica'),
+      (_ferrarskaBack, 'Ferrarska ulica (nazaj)'),
+    ]) {
+      test('$name starts by itself, measures and ends', () async {
+        await wake();
+        await drive(road(id, before: 300, after: 600, speed: 11), speed: 11);
+        expect(port.promoted, [name]);
+        expect(port.alerts, ['autoStart', 'enter', 'exit']);
+        expect(s.history.records.single.sectionId, id);
+        expect(s.history.records.single.averageSpeedKmh, closeTo(39.6, 1.5));
+        expect(port.ended, ['completed']);
+      });
+
+      // Towards the median the other carriageway is only a few meters away.
+      for (final (offset, accuracy) in [
+        (0.0, 3.0),
+        (0.0, 5.0),
+        (0.0, 8.0),
+        (-4.0, 4.0),
+        (3.0, 8.0),
+      ]) {
+        test('$name survives a stop, $offset m off, ±$accuracy m', () async {
+          await wake();
+          final steps = [
+            for (final s in road(id, before: 300, after: 600, speed: 11))
+              aside(s, offset),
+          ];
+          const stop = 50; // Seconds: past the entry, well before the exit.
+          await drive(steps.take(stop), speed: 11);
+          expect(s.reading.phase, SectionPhase.measuring);
+          await stand(steps[stop - 1], accuracy: accuracy);
+          expect(s.reading.phase, SectionPhase.measuring);
+          await drive(steps.skip(stop), speed: 11);
+          final record = s.history.records.single;
+          expect(record.sectionId, id);
+          expect(record.durationSeconds, closeTo(505 / 11 + 25, 3));
+        });
+      }
+    }
+
+    test('turning back at the roundabout measures both directions', () async {
+      List<Step> cut(String id) =>
+          road(id, before: 1, after: 1, speed: 8).toList();
+      await wake();
+      const west = [
+        (lat: 45.5440931, lon: 13.7337955, heading: 200.0),
+        (lat: 45.5440100, lon: 13.7338200, heading: 165.0),
+        (lat: 45.5439300, lon: 13.7338900, heading: 145.0),
+      ];
+      await drive([
+        ...road(_ferrarska, before: 300, after: 1, speed: 8),
+        ...west,
+        ...cut(_ferrarskaBack),
+        ...road(
+          _ferrarskaBack,
+          before: 1,
+          after: 500,
+          speed: 8,
+        ).skip(cut(_ferrarskaBack).length),
+      ], speed: 8);
+      expect(s.history.records.map((r) => r.sectionId).toSet(), {
+        _ferrarska,
+        _ferrarskaBack,
+      });
+      expect(port.promoted, ['Ferrarska ulica'], reason: 'one drive');
+      expect(port.ended, ['completed']);
+    });
+  });
 
   test('a wake that leads nowhere is ended', () async {
     await wake();

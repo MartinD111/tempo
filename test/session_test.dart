@@ -369,11 +369,11 @@ void main() {
       expect(s.log, isEmpty);
     },
   );
-  test('catalog ships four verified and two test directional geometries', () {
+  test('catalog ships four verified and three test directional geometries', () {
     final raw = File('assets/data/catalog.json').readAsStringSync();
     final sections = SectionCatalog.parse(raw);
     const paused = {'a2-grosuplje-visnja-gora-nm'};
-    expect(sections, hasLength(6));
+    expect(sections, hasLength(7));
     expect(
       sections.where((s) => !s.measurementEnabled).map((s) => s.id).toSet(),
       paused,
@@ -389,6 +389,7 @@ void main() {
     );
     const internalTests = {
       'test-koper-ferrarska',
+      'test-koper-ferrarska-nazaj',
       'test-ankaran-soncni-park-center',
     };
     for (final s in sections.where((s) => !internalTests.contains(s.id))) {
@@ -513,6 +514,7 @@ void main() {
   });
   for (final (id, wakes) in [
     ('test-koper-ferrarska', true),
+    ('test-koper-ferrarska-nazaj', true),
     ('test-ankaran-soncni-park-center', true),
   ]) {
     test('$id measures one way with the shown offset', () {

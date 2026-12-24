@@ -7,8 +7,8 @@ import org.junit.Test
 class ApproachesTest {
     @Test fun readsEveryRegionFromTheBundledCatalog() {
         val regions = Approaches.parse(File("../../assets/data/catalog.json").readText())
-        assertEquals(10, regions.size)
-        assertEquals(10, regions.map { it.id }.toSet().size)
+        assertEquals(14, regions.size)
+        assertEquals(14, regions.map { it.id }.toSet().size)
         val near = regions.single { it.id == "a1-logatec-vrhnika-lj/near" }
         assertEquals(45.89926, near.lat, 1e-9)
         assertEquals(14.25576, near.lon, 1e-9)

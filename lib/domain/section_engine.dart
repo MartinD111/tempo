@@ -145,6 +145,7 @@ final class SectionEngine {
   final List<RoadSection> _sections;
   final List<_Tracker> _trackers;
   PositionFix? _last;
+  double? _lastCourse;
 
   SectionReading _reject(String reason) {
     for (final section in _trackers) {
@@ -212,9 +213,12 @@ final class SectionEngine {
       );
     }
 
+    if (fix._hasSpeed && fix.speedMps > 0 && fix._hasHeading) {
+      _lastCourse = fix.headingDeg;
+    }
     final candidates = <({_Tracker tracker, SectionReading reading})>[];
     for (final tracker in _trackers) {
-      final reading = tracker.add(fix);
+      final reading = tracker.add(fix, lastCourse: _lastCourse);
       if (reading?.reason == 'ambiguous') return _reject('ambiguous');
       if (reading != null) candidates.add((tracker: tracker, reading: reading));
     }
@@ -267,7 +271,7 @@ final class SectionEngine {
       (section) =>
           section != selected.section &&
           section != following?.section &&
-          section._couldBeInterior(fix),
+          section._couldBeInterior(fix, lastCourse: _lastCourse),
     );
   }
 }
@@ -346,7 +350,7 @@ final class _Tracker {
     return SectionReading(SectionPhase.degraded, reason: reason);
   }
 
-  SectionReading? add(PositionFix fix) {
+  SectionReading? add(PositionFix fix, {double? lastCourse}) {
     final entered = _enteredMs != null;
     // The first fixes out of a tunnel often lack a speed or a course. They say
     // nothing either way, so on a closed road wait for a complete one.
@@ -362,6 +366,7 @@ final class _Tracker {
     final (meters: distance, reason: reason) = section._project(
       fix,
       allowInteriorMatch: entered,
+      lastCourse: lastCourse,
       pastExitMeters: _pastExitMeters,
     );
     if (distance == null) {

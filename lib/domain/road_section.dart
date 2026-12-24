@@ -30,9 +30,14 @@ final class _Segment {
   final _XY vector;
   final double offset;
 
-  bool alignsWith(double heading) {
+  bool alignsWith(double heading) => _turn(heading) <= 45;
+
+  /// Runs the other way, as the opposite carriageway does.
+  bool opposes(double heading) => _turn(heading) > 90;
+
+  double _turn(double heading) {
     final bearing = math.atan2(vector.x, vector.y) * 180 / math.pi;
-    return ((heading - bearing + 180) % 360 - 180).abs() <= 45;
+    return ((heading - bearing + 180) % 360 - 180).abs();
   }
 
   double? crossing(_XY a, _XY b) {
@@ -149,10 +154,11 @@ final class RoadSection {
     return hits.first;
   }
 
-  bool _couldBeInterior(PositionFix fix) {
+  bool _couldBeInterior(PositionFix fix, {double? lastCourse}) {
     final (meters: meters, reason: reason) = _project(
       fix,
       allowInteriorMatch: true,
+      lastCourse: lastCourse,
     );
     return reason == 'ambiguous' ||
         (meters != null && meters > 0 && meters < lengthMeters);
@@ -190,9 +196,12 @@ final class RoadSection {
     return false;
   }
 
+  /// [lastCourse] is the last course driven. A standing car has none of its
+  /// own, but it has not turned around either.
   ({double? meters, String reason}) _project(
     PositionFix fix, {
     required bool allowInteriorMatch,
+    double? lastCourse,
     double pastExitMeters = 0,
   }) {
     const laneOffset = 8.0;
@@ -224,6 +233,9 @@ final class RoadSection {
       if (fix._hasSpeed &&
           fix.speedMps > 0 &&
           (!fix._hasHeading || !leg.alignsWith(fix.headingDeg))) {
+        continue;
+      }
+      if (fix.speedMps == 0 && lastCourse != null && leg.opposes(lastCourse)) {
         continue;
       }
       // Neighboring legs at a vertex normally resolve to nearby chainages.
