@@ -44,7 +44,7 @@ final class TempoActivityKit: TempoActivitySystem {
     #if TEMPO_CAR_TEST
       if let ready = TempoCarTest.ready {
         activity = ready
-        Task { await update(view) }
+        Task { await update(view, popUp: false) }
         return true
       }
     #endif
@@ -58,7 +58,13 @@ final class TempoActivityKit: TempoActivitySystem {
     }
   }
 
-  func update(_ view: TempoCarView) async { await activity?.update(content(view)) }
+  func update(_ view: TempoCarView, popUp: Bool) async {
+    // The texts are for Apple Watch. The phone opens the Dynamic Island, or
+    // shows the card as a banner when it has none.
+    let alert = AlertConfiguration(
+      title: "\(view.popUpTitle)", body: "\(view.popUpBody)", sound: .default)
+    await activity?.update(content(view), alertConfiguration: popUp ? alert : nil)
+  }
 
   func end(_ result: TempoCarView?) async {
     guard let activity else { return }

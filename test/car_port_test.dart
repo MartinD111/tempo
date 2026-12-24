@@ -227,6 +227,18 @@ void main() {
       expect(calls.last.method, 'end');
     });
 
+    test('allows alerts only while the driver has them on', () async {
+      await begin();
+      await session.manual();
+      await pumpEventQueue();
+      expect(value('alerts'), isFalse);
+      await session.stop();
+      session.alerts = true;
+      await session.manual();
+      await pumpEventQueue();
+      expect(value('alerts'), isTrue);
+    });
+
     test('ends when the system stops the drive', () async {
       await begin();
       await session.manual();

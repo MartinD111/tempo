@@ -19,6 +19,8 @@ final class CarSnapshot {
     this.currentKmh,
     this.remainingMeters,
     this.overLimit = false,
+    this.averageOver,
+    this.alerts = false,
   });
 
   /// Mirrors what the phone shows for the same reading.
@@ -27,6 +29,7 @@ final class CarSnapshot {
     required double? tripAverageKmh,
     required double? currentKmh,
     required bool sl,
+    required bool alerts,
   }) {
     final limit = reading.limitKmh;
     final over =
@@ -44,11 +47,14 @@ final class CarSnapshot {
       SectionPhase.completed => CarPhase.completed,
       SectionPhase.degraded => CarPhase.noSignal,
     };
+    final averageOver = _averageOver(reading);
     final average = reading.averageKmh ?? tripAverageKmh;
     final remaining = reading.remainingMeters;
     return CarSnapshot(
       phase: phase,
-      status: _status(reading.phase, phase, sl),
+      status: averageOver ?? false
+          ? (sl ? 'Povprečje nad omejitvijo' : 'Average over the limit')
+          : _status(reading.phase, phase, sl),
       language: sl ? 'sl' : 'en',
       sectionName: reading.sectionName,
       limitKmh: limit?.round(),
@@ -59,7 +65,20 @@ final class CarSnapshot {
           ? null
           : (remaining / _remainingStep).round() * _remainingStep,
       overLimit: over,
+      averageOver: averageOver,
+      alerts: alerts,
     );
+  }
+
+  static bool? _averageOver(SectionReading reading) {
+    final average = reading.averageKmh, limit = reading.limitKmh;
+    if (average == null ||
+        limit == null ||
+        reading.phase == SectionPhase.completed) {
+      return null;
+    }
+    final shown = roundKmh(average);
+    return shown == limit ? null : shown > limit;
   }
 
   static const _remainingStep = 100;
@@ -78,6 +97,14 @@ final class CarSnapshot {
   final int? currentKmh;
   final int? remainingMeters;
   final bool overLimit;
+
+  /// True above the limit and false below it, for the average of a section
+  /// being measured. Null exactly at the limit or without such an average, so
+  /// neither a lost signal nor a speed at the limit counts as a change.
+  final bool? averageOver;
+
+  /// Whether the driver wants to be alerted.
+  final bool alerts;
 
   String? get remaining {
     final meters = remainingMeters;
@@ -98,6 +125,8 @@ final class CarSnapshot {
     currentKmh: kmh,
     remainingMeters: remainingMeters,
     overLimit: overLimit,
+    averageOver: averageOver,
+    alerts: alerts,
   );
 
   static String _status(
@@ -130,6 +159,8 @@ final class CarSnapshot {
     'remainingMeters': remainingMeters,
     'remaining': remaining,
     'overLimit': overLimit,
+    'averageOver': averageOver,
+    'alerts': alerts,
   };
 
   @override

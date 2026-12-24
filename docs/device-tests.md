@@ -65,8 +65,15 @@ A manual drive starts the card, because the app is open. An automatic drive star
 6. CarPlay Simulator, then the car: average, limit and current speed match the phone, and the text is readable at arm's length.
 7. Drive a section with the phone locked. The final average stays for about 60 s after the drive ends.
 
+8. Dynamic Island, with alerts on and another app open: while approaching, the island shows the distance and the limit. When the section average passes the limit it opens once with a sound and closes by itself. A high current speed alone must not open it. Use a section with a low limit in the Simulator or on a closed road, never by speeding.
+9. Note whether the ordinary "Observe the limit" notification covers the open island, and how long the island stays open.
+10. Mute alerts: the island must not open.
+
 | Check | iOS | Where (Simulator / car) | Result |
 | --- | --- | --- | --- |
+| Distance in the island while approaching | | | |
+| Island opens once when the average passes the limit | | | |
+| Notification and open island together | | | |
 | Manual drive, phone locked | | | |
 | Values match the phone | | | |
 | Old values never look current | | | |

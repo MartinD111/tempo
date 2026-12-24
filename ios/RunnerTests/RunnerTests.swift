@@ -148,9 +148,9 @@ private final class FakeActivitySystem: TempoActivitySystem {
     shown = view
     return true
   }
-  func update(_ view: TempoCarView) async {
+  func update(_ view: TempoCarView, popUp: Bool) async {
     if slow { try? await Task.sleep(for: .milliseconds(50)) }
-    log.append("update")
+    log.append(popUp ? "popup" : "update")
     shown = view
   }
   func end(_ result: TempoCarView?) async {
@@ -294,5 +294,106 @@ final class LiveActivityTests: XCTestCase {
     await live.settled()
     XCTAssertEqual(system.log.last, "end")
     XCTAssertNil(system.shown)
+  }
+
+  private func pace(
+    _ average: Int?, over: Bool?, section: String = "A", alerts: Bool = true
+  ) -> TempoCarView {
+    var map: [String: Any] = [
+      "phase": "measuring", "status": "", "language": "sl", "limitKmh": 100,
+      "sectionName": section, "sectionAverage": average != nil, "alerts": alerts,
+    ]
+    if let average { map["averageKmh"] = average }
+    if let over { map["averageOver"] = over }
+    return TempoCarView(map: map)!
+  }
+
+  /// What the system was asked for after the card was put up.
+  private func log(_ views: [TempoCarView]) async -> [String] {
+    let system = FakeActivitySystem()
+    let live = TempoLiveActivity(system)
+    live.update(pace(nil, over: nil))
+    for view in views {
+      await live.settled()
+      live.update(view)
+    }
+    await live.settled()
+    return Array(system.log.dropFirst(2))
+  }
+
+  func testTheAveragePopsUpOnceWhenItPassesTheLimit() async {
+    let log = await log([
+      pace(99, over: false), pace(101, over: true), pace(102, over: true), pace(103, over: true),
+    ])
+    XCTAssertEqual(log, ["update", "popup", "update", "update"])
+  }
+
+  func testItPopsUpAgainOnlyAfterTheAverageWasBelowTheLimit() async {
+    let log = await log([
+      pace(101, over: true), pace(100, over: nil), pace(101, over: true),
+      pace(99, over: false), pace(101, over: true),
+    ])
+    XCTAssertEqual(log, ["popup", "update", "update", "update", "popup"])
+  }
+
+  func testLostGPSDoesNotRepeatThePopUp() async {
+    let log = await log([
+      pace(101, over: true), pace(nil, over: nil), pace(102, over: true),
+    ])
+    XCTAssertEqual(log, ["popup", "update", "update"])
+  }
+
+  func testANewSectionPopsUpOnItsOwn() async {
+    let log = await log([pace(101, over: true), pace(105, over: true, section: "B")])
+    XCTAssertEqual(log, ["popup", "popup"])
+  }
+
+  func testNothingPopsUpWithAlertsOff() async {
+    let log = await log([pace(101, over: true, alerts: false)])
+    XCTAssertEqual(log, ["update"])
+  }
+
+  func testAPopUpWaitingBehindASlowSystemIsNotLost() async {
+    let system = FakeActivitySystem()
+    system.slow = true
+    let live = TempoLiveActivity(system)
+    live.update(pace(98, over: false))
+    await live.settled()
+    live.update(pace(99, over: false))
+    try? await Task.sleep(for: .milliseconds(10))
+    for average in 101...104 { live.update(pace(average, over: true)) }
+    await live.settled()
+    XCTAssertEqual(Array(system.log.dropFirst(2)), ["update", "popup"])
+  }
+
+  func testTheNextDrivePopsUpAgain() async {
+    let system = FakeActivitySystem()
+    let live = TempoLiveActivity(system)
+    for _ in 1...2 {
+      live.update(pace(101, over: true))
+      await live.settled()
+      live.update(pace(102, over: true))
+      await live.settled()
+      live.end(nil)
+      await live.settled()
+    }
+    XCTAssertEqual(system.log.filter { $0 == "popup" }.count, 2)
+  }
+
+  func testThePopUpSaysTheAverageAndTheLimit() {
+    let sl = pace(104, over: true)
+    XCTAssertEqual(sl.popUpTitle, "Povprečje 104 km/h")
+    XCTAssertEqual(sl.popUpBody, "Omejitev 100 km/h. Hitrost zmanjšaj postopoma, ko je varno.")
+  }
+
+  func testApproachingShowsTheDistanceInsteadOfTheTripAverage() {
+    var map: [String: Any] = [
+      "phase": "approaching", "status": "", "averageKmh": 74, "remaining": "0,6 km",
+    ]
+    let view = TempoCarView(map: map)!
+    XCTAssertEqual(view.distanceToStart(stale: false), "0,6 km")
+    XCTAssertNil(view.distanceToStart(stale: true))
+    map["phase"] = "measuring"
+    XCTAssertNil(TempoCarView(map: map)!.distanceToStart(stale: false))
   }
 }

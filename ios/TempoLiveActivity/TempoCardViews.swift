@@ -43,15 +43,50 @@ struct LockScreenCard: View {
   }
 }
 
+/// The open Dynamic Island. It is always black, so the number turns red.
+struct IslandMain: View {
+  let view: TempoCarView
+  let stale: Bool
+
+  var body: some View {
+    if let distance = view.distanceToStart(stale: stale) {
+      VStack(alignment: .leading, spacing: 0) {
+        Number(text: distance, size: 34, warns: false)
+        Text(view.startLabel).font(.caption2).lineLimit(1).opacity(0.8)
+      }
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel("\(view.startLabel) \(distance)")
+    } else {
+      Average(view: view, stale: stale, size: 40, warns: view.averageWarns(stale: stale))
+    }
+  }
+}
+
+struct IslandCompact: View {
+  let view: TempoCarView
+  let stale: Bool
+
+  var body: some View {
+    if let distance = view.distanceToStart(stale: stale) {
+      Number(text: distance, size: 14, warns: false)
+        .accessibilityLabel("\(view.startLabel) \(distance)")
+    } else {
+      Number(text: view.average(stale: stale), size: 16, warns: view.warns(stale: stale))
+        .accessibilityLabel("\(view.averageLabel) \(view.average(stale: stale)) km/h")
+    }
+  }
+}
+
 struct Average: View {
   let view: TempoCarView
   let stale: Bool
   let size: CGFloat
   var short = false
+  var warns = false
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      Number(text: view.average(stale: stale), size: size, warns: false)
+      Number(text: view.average(stale: stale), size: size, warns: warns)
       Text(short ? view.shortAverageLabel : view.averageLabel)
         .font(.caption2)
         .lineLimit(1)

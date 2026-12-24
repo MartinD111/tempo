@@ -12,6 +12,9 @@ struct TempoCarView: Codable, Hashable {
   var currentKmh: Int?
   var remaining: String?
   var overLimit: Bool
+  /// Nil when there is no verdict: at the limit or without a section average.
+  var averageOver: Bool?
+  var alerts: Bool
 
   init?(map: [String: Any]?) {
     guard let map, let phase = map["phase"] as? String else { return nil }
@@ -25,6 +28,8 @@ struct TempoCarView: Codable, Hashable {
     currentKmh = map["currentKmh"] as? Int
     remaining = map["remaining"] as? String
     overLimit = map["overLimit"] as? Bool ?? false
+    averageOver = map["averageOver"] as? Bool
+    alerts = map["alerts"] as? Bool ?? false
   }
 
   static let unknown = "—"
@@ -33,6 +38,11 @@ struct TempoCarView: Codable, Hashable {
   func average(stale: Bool) -> String { Self.text(averageKmh, stale) }
   func current(stale: Bool) -> String { Self.text(currentKmh, stale) }
   func warns(stale: Bool) -> Bool { overLimit && !stale }
+  func averageWarns(stale: Bool) -> Bool { averageOver == true && !stale }
+  /// Before a section the way to it matters more than the trip average.
+  func distanceToStart(stale: Bool) -> String? {
+    phase == "approaching" && !stale ? remaining : nil
+  }
   func headline(stale: Bool) -> String {
     stale ? word("Ni svežih podatkov", "No fresh data") : status
   }
@@ -47,6 +57,17 @@ struct TempoCarView: Codable, Hashable {
   }
   var currentLabel: String { word("Trenutna", "Current") }
   var limitLabel: String { word("Omejitev", "Limit") }
+  var startLabel: String { word("Do začetka", "To the start") }
+
+  var popUpTitle: String {
+    "\(word("Povprečje", "Average")) \(average(stale: false)) km/h"
+  }
+  var popUpBody: String {
+    let advice = word(
+      "Hitrost zmanjšaj postopoma, ko je varno.", "Slow down gradually when safe.")
+    guard let limitKmh else { return advice }
+    return "\(limitLabel) \(limitKmh) km/h. \(advice)"
+  }
   var completed: Bool { phase == "completed" }
 
   private func word(_ sl: String, _ en: String) -> String { language == "en" ? en : sl }

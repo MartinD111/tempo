@@ -15,12 +15,11 @@ struct TempoDriveCard: Widget {
       let view = context.state
       let stale = context.isStale
       return DynamicIsland {
-        DynamicIslandExpandedRegion(.leading) { Average(view: view, stale: stale, size: 40) }
+        DynamicIslandExpandedRegion(.leading) { IslandMain(view: view, stale: stale) }
         DynamicIslandExpandedRegion(.trailing) { Side(view: view, stale: stale, sign: 40) }
         DynamicIslandExpandedRegion(.bottom) { Headline(view: view, stale: stale) }
       } compactLeading: {
-        Number(text: view.average(stale: stale), size: 16, warns: view.warns(stale: stale))
-          .accessibilityLabel("\(view.averageLabel) \(view.average(stale: stale)) km/h")
+        IslandCompact(view: view, stale: stale)
       } compactTrailing: {
         if let limit = view.limitKmh {
           LimitSign(limit: limit, label: view.limitLabel, size: 24)
@@ -28,8 +27,13 @@ struct TempoDriveCard: Widget {
           Text("km/h").font(.caption2)
         }
       } minimal: {
-        Number(text: view.average(stale: stale), size: 13, warns: view.warns(stale: stale))
+        if view.distanceToStart(stale: stale) != nil, let limit = view.limitKmh {
+          LimitSign(limit: limit, label: view.limitLabel, size: 22)
+        } else {
+          Number(text: view.average(stale: stale), size: 13, warns: view.warns(stale: stale))
+        }
       }
+      .keylineTint(view.averageWarns(stale: stale) ? Tone.overText : nil)
     }
     .shownInCar()
   }

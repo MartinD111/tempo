@@ -8,7 +8,8 @@ protocol TempoActivitySystem: AnyObject {
   /// The driver removed the card.
   var dismissed: Bool { get }
   func start(_ view: TempoCarView) -> Bool
-  func update(_ view: TempoCarView) async
+  /// `popUp` asks the system to open the card for a moment, with a sound.
+  func update(_ view: TempoCarView, popUp: Bool) async
   func end(_ result: TempoCarView?) async
   func endLeftovers() async
 }
@@ -22,6 +23,8 @@ final class TempoLiveActivity {
   private let system: TempoActivitySystem
   private var card = Card.none
   private var latest: TempoCarView?
+  /// The section whose average is over the limit and has already popped up.
+  private var poppedUp: String?
   private var drive = 0
   private var queue: Task<Void, Never>?
 
@@ -46,6 +49,7 @@ final class TempoLiveActivity {
     enqueue { live in
       if live.card == .shown { await live.system.end(result) }
       live.card = .none
+      live.poppedUp = nil
     }
   }
 
@@ -65,13 +69,26 @@ final class TempoLiveActivity {
       if system.dismissed {
         card = .givenUp
       } else {
-        await system.update(view)
+        await system.update(view, popUp: popsUp(view))
       }
     case .none:
       guard system.canStart else { return }
       await system.endLeftovers()
       card = system.start(view) ? .shown : .givenUp
     }
+  }
+
+  /// Decided here and not in Dart, because a busy system skips views.
+  private func popsUp(_ view: TempoCarView) -> Bool {
+    guard let over = view.averageOver else { return false }
+    guard over else {
+      poppedUp = nil
+      return false
+    }
+    let section = view.sectionName ?? ""
+    guard view.alerts, poppedUp != section else { return false }
+    poppedUp = section
+    return true
   }
 
   private func enqueue(_ work: @escaping @MainActor (TempoLiveActivity) async -> Void) {

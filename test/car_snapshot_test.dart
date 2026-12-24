@@ -23,11 +23,13 @@ CarSnapshot _snapshot(
   double? trip,
   double? current = 98,
   bool sl = true,
+  bool alerts = true,
 }) => CarSnapshot.from(
   reading,
   tripAverageKmh: trip,
   currentKmh: current,
   sl: sl,
+  alerts: alerts,
 );
 
 void main() {
@@ -131,6 +133,62 @@ void main() {
       expect(
         _snapshot(_reading(SectionPhase.warning, average: 98)).phase,
         CarPhase.over,
+      );
+    });
+  });
+
+  group('average over the limit', () {
+    CarSnapshot at(
+      double? average, {
+      SectionPhase phase = SectionPhase.warning,
+      double? limit = 100,
+      double? trip,
+    }) => _snapshot(
+      _reading(phase, average: average, current: 120, limit: limit),
+      current: 120,
+      trip: trip,
+    );
+
+    test('is about the section average, never the current speed', () {
+      expect(at(99).averageOver, isFalse);
+      expect(at(99).overLimit, isTrue);
+      expect(at(100.6).averageOver, isTrue);
+    });
+
+    test('says neither exactly at the limit', () {
+      expect(at(100).averageOver, isNull);
+      expect(at(100.5).averageOver, isNull);
+    });
+
+    test('is unknown without a section average or a limit', () {
+      expect(at(null, trip: 130).averageOver, isNull);
+      expect(at(130, limit: null).averageOver, isNull);
+      expect(
+        at(null, phase: SectionPhase.approaching, trip: 130).averageOver,
+        isNull,
+      );
+    });
+
+    test('is not raised again by a finished section', () {
+      expect(at(104, phase: SectionPhase.completed).averageOver, isNull);
+    });
+
+    test('says so in words', () {
+      expect(at(104).status, 'Povprečje nad omejitvijo');
+      expect(at(99).status, 'Presežena omejitev');
+    });
+
+    test('goes to the display together with the alert setting', () {
+      final on = at(104).toMap();
+      expect((on['averageOver'], on['alerts']), (true, true));
+      final off = _snapshot(
+        _reading(SectionPhase.warning, average: 104),
+        alerts: false,
+      );
+      expect(off.toMap()['alerts'], isFalse);
+      expect(
+        off,
+        isNot(_snapshot(_reading(SectionPhase.warning, average: 104))),
       );
     });
   });

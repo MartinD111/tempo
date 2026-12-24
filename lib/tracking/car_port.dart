@@ -21,6 +21,7 @@ final class CarPort {
             tripAverageKmh: session.tripAverageKmh,
             currentKmh: session.displayCurrentKmh,
             sl: session.sl,
+            alerts: session.alerts,
           )
         : null,
   );
