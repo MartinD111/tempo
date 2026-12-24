@@ -64,11 +64,18 @@ final class TempoActivityKit: TempoActivitySystem {
     guard let activity else { return }
     self.activity = nil
     // The drive that kept the app awake is over, so ask for time to finish.
-    let time = UIApplication.shared.beginBackgroundTask(withName: "tempo.card")
+    // iOS closes an app that never gives that time back.
+    var time = UIBackgroundTaskIdentifier.invalid
+    let giveBack = {
+      guard time != .invalid else { return }
+      UIApplication.shared.endBackgroundTask(time)
+      time = .invalid
+    }
+    time = UIApplication.shared.beginBackgroundTask(withName: "tempo.card") { giveBack() }
     await activity.end(
       result.map { ActivityContent(state: $0, staleDate: nil) },
       dismissalPolicy: result == nil ? .immediate : .after(.now + Self.resultStays))
-    UIApplication.shared.endBackgroundTask(time)
+    giveBack()
   }
 
   func endLeftovers() async {
